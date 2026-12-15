@@ -1,0 +1,95 @@
+import argparse
+import os
+import sys
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Protocol
+
+from price_watch.fetcher import Fetcher, FetchError
+from price_watch.parser import parse_listing
+from price_watch.storage import connect, finish_run, save_products, start_run
+
+DEFAULT_START_URL = "https://books.toscrape.com/catalogue/page-1.html"
+DEFAULT_DB_PATH = "data/price_watch.db"
+
+
+class PageFetcher(Protocol):
+    """Anything with a get(url) -> html method (the real Fetcher or a fake in tests)."""
+
+    def get(self, url: str) -> str: ...
+
+
+@dataclass(frozen=True)
+class RunResult:
+    run_id: int
+    status: str
+    pages: int
+    items: int
+    errors: int
+
+
+def utc_now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def run_scrape(fetcher: PageFetcher, db_path: str, start_url: str, max_pages: int) -> RunResult:
+    """Scrape up to max_pages listing pages and save everything as one run."""
+    conn = connect(db_path)
+    try:
+        run_id = start_run(conn, utc_now())
+        url: str | None = start_url
+        pages = items = errors = 0
+
+        while url and pages < max_pages:
+            try:
+                html = fetcher.get(url)
+                products, url = parse_listing(html, url)
+            except (FetchError, ValueError) as exc:  # network failure or unexpected HTML
+                print(f"error: {exc}", file=sys.stderr)
+                errors += 1
+                break
+            save_products(conn, run_id, products, utc_now())  # save page by page
+            pages += 1
+            items += len(products)
+
+        status = "ok" if errors == 0 else "failed"
+        finish_run(conn, run_id, status, pages, items, errors, utc_now())
+        return RunResult(run_id, status, pages, items, errors)
+    finally:
+        conn.close()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="price-watch", description="Track catalog prices.")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    scrape = commands.add_parser("scrape", help="scrape listing pages and save a new run")
+    scrape.add_argument("--pages", type=int, default=int(os.getenv("PRICEWATCH_MAX_PAGES", "2")))
+    scrape.add_argument("--db", default=os.getenv("PRICEWATCH_DB_PATH", DEFAULT_DB_PATH))
+    scrape.add_argument("--url", default=os.getenv("PRICEWATCH_START_URL", DEFAULT_START_URL))
+    scrape.add_argument(
+        "--delay", type=float, default=float(os.getenv("PRICEWATCH_DELAY_SECONDS", "1.0"))
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None, fetcher: PageFetcher | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.pages < 1:
+        print("error: --pages must be at least 1", file=sys.stderr)
+        return 2
+
+    Path(args.db).parent.mkdir(parents=True, exist_ok=True)
+    fetcher = fetcher or Fetcher(delay_seconds=args.delay)
+    result = run_scrape(fetcher, args.db, args.url, args.pages)
+
+    print(
+        f"{result.pages} pages, {result.items} products, {result.errors} errors, "
+        f"run #{result.run_id} ({result.status})"
+    )
+    return 0 if result.status == "ok" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

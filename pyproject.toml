@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-price-watch = "price_watch:main"
+price-watch = "price_watch.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11.28,<0.12.0"]
