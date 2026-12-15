@@ -6,9 +6,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
+from price_watch.diff import compare
 from price_watch.fetcher import Fetcher, FetchError
 from price_watch.parser import parse_listing
-from price_watch.storage import connect, finish_run, save_products, start_run
+from price_watch.storage import (
+    connect,
+    finish_run,
+    get_run,
+    latest_run_id,
+    previous_ok_run_id,
+    save_products,
+    snapshots_for_run,
+    start_run,
+)
 
 DEFAULT_START_URL = "https://books.toscrape.com/catalogue/page-1.html"
 DEFAULT_DB_PATH = "data/price_watch.db"
@@ -60,6 +70,55 @@ def run_scrape(fetcher: PageFetcher, db_path: str, start_url: str, max_pages: in
         conn.close()
 
 
+def format_price(cents: int | None) -> str:
+    """5177 -> "£51.77"; None -> "-"."""
+    return "-" if cents is None else f"£{cents // 100}.{cents % 100:02d}"
+
+
+def show_diff(db_path: str, run_id: int | None = None) -> int:
+    """Print what changed in a run compared with the previous successful run."""
+    if not Path(db_path).exists():
+        print("no runs yet, nothing to compare")
+        return 0
+
+    conn = connect(db_path)
+    try:
+        run_id = run_id or latest_run_id(conn)
+        if run_id is None:
+            print("no runs yet, nothing to compare")
+            return 0
+        run = get_run(conn, run_id)
+        if run is None:
+            print(f"error: run #{run_id} not found", file=sys.stderr)
+            return 2
+        status, pages = run
+        if status != "ok":
+            print(f"error: run #{run_id} did not finish ok ({status}), nothing to compare",
+                  file=sys.stderr)
+            return 1
+        previous_id = previous_ok_run_id(conn, run_id)
+        if previous_id is None:
+            print(f"run #{run_id} is the first ok run, nothing to compare")
+            return 0
+
+        _, previous_pages = get_run(conn, previous_id)
+        changes = compare(
+            snapshots_for_run(conn, previous_id),
+            snapshots_for_run(conn, run_id),
+            include_removed=pages == previous_pages,  # same pages scraped -> "removed" is real
+        )
+    finally:
+        conn.close()
+
+    for change in changes:
+        print(
+            f"{change.kind:<14} {change.title}  "
+            f"{format_price(change.old_price_cents)} -> {format_price(change.new_price_cents)}"
+        )
+    print(f"run #{run_id} vs run #{previous_id}: {len(changes)} change(s)")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="price-watch", description="Track catalog prices.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -71,11 +130,18 @@ def build_parser() -> argparse.ArgumentParser:
     scrape.add_argument(
         "--delay", type=float, default=float(os.getenv("PRICEWATCH_DELAY_SECONDS", "1.0"))
     )
+
+    diff = commands.add_parser("diff", help="show what changed since the previous ok run")
+    diff.add_argument("--run", type=int, default=None, help="run id (default: latest run)")
+    diff.add_argument("--db", default=os.getenv("PRICEWATCH_DB_PATH", DEFAULT_DB_PATH))
     return parser
 
 
 def main(argv: list[str] | None = None, fetcher: PageFetcher | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "diff":
+        return show_diff(args.db, args.run)
+
     if args.pages < 1:
         print("error: --pages must be at least 1", file=sys.stderr)
         return 2

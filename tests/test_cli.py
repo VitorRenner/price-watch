@@ -75,3 +75,36 @@ def test_second_run_adds_history_not_duplicates(tmp_path):
     main(["scrape", "--db", db], fetcher=FakeFetcher(pages))
     assert count(Path(db), "products") == 20
     assert count(Path(db), "price_snapshots") == 40
+
+
+# ---------- diff command ----------
+
+def test_diff_shows_price_change_between_two_runs(tmp_path, capsys):
+    db = str(tmp_path / "test.db")
+    cheaper_page_1 = PAGE_1_HTML.replace("£51.77", "£45.00", 1)
+    main(["scrape", "--db", db], fetcher=FakeFetcher({PAGE_1: PAGE_1_HTML, PAGE_2: LAST_PAGE_HTML}))
+    main(["scrape", "--db", db], fetcher=FakeFetcher({PAGE_1: cheaper_page_1, PAGE_2: LAST_PAGE_HTML}))
+    capsys.readouterr()  # drop the scrape summaries
+
+    assert main(["diff", "--db", db]) == 0
+    out = capsys.readouterr().out
+    assert "price_down     A Light in the Attic  £51.77 -> £45.00" in out
+    assert "run #2 vs run #1: 1 change(s)" in out
+
+
+def test_diff_with_one_run_has_nothing_to_compare(tmp_path, capsys):
+    db = str(tmp_path / "test.db")
+    main(["scrape", "--db", db], fetcher=FakeFetcher({PAGE_1: PAGE_1_HTML, PAGE_2: LAST_PAGE_HTML}))
+    assert main(["diff", "--db", db]) == 0
+    assert "run #1 is the first ok run, nothing to compare" in capsys.readouterr().out
+
+
+def test_diff_refuses_a_failed_run(tmp_path):
+    db = str(tmp_path / "test.db")
+    main(["scrape", "--db", db], fetcher=FakeFetcher({}))  # run #1 fails
+    assert main(["diff", "--db", db]) == 1
+
+
+def test_diff_without_database(tmp_path, capsys):
+    assert main(["diff", "--db", str(tmp_path / "missing.db")]) == 0
+    assert "no runs yet" in capsys.readouterr().out
