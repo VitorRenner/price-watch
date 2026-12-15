@@ -1,0 +1,89 @@
+import sqlite3
+from pathlib import Path
+
+from price_watch.models import Product
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS products (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    url TEXT NOT NULL,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS runs (
+    id INTEGER PRIMARY KEY,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    status TEXT NOT NULL,
+    pages INTEGER NOT NULL DEFAULT 0,
+    items INTEGER NOT NULL DEFAULT 0,
+    errors INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS price_snapshots (
+    product_id TEXT NOT NULL REFERENCES products(id),
+    run_id INTEGER NOT NULL REFERENCES runs(id),
+    price_cents INTEGER NOT NULL,
+    in_stock INTEGER NOT NULL,
+    captured_at TEXT NOT NULL,
+    PRIMARY KEY (product_id, run_id)
+);
+"""
+
+
+def connect(db_path: str | Path) -> sqlite3.Connection:
+    """Open the database, turn on foreign keys and create the tables if needed."""
+    conn = sqlite3.connect(db_path)
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.executescript(SCHEMA)
+    return conn
+
+
+def start_run(conn: sqlite3.Connection, now: str) -> int:
+    """Register a new scrape run and return its id."""
+    with conn:
+        cursor = conn.execute(
+            "INSERT INTO runs (started_at, status) VALUES (?, 'running')", (now,)
+        )
+    return cursor.lastrowid
+
+
+def finish_run(
+    conn: sqlite3.Connection,
+    run_id: int,
+    status: str,
+    pages: int,
+    items: int,
+    errors: int,
+    now: str,
+) -> None:
+    """Close a run with its final status and counters."""
+    with conn:
+        conn.execute(
+            "UPDATE runs SET status = ?, pages = ?, items = ?, errors = ?, finished_at = ? "
+            "WHERE id = ?",
+            (status, pages, items, errors, now, run_id),
+        )
+
+
+def save_products(
+    conn: sqlite3.Connection, run_id: int, products: list[Product], now: str
+) -> None:
+    """Upsert products and store one price snapshot per product for this run."""
+    with conn:  # one transaction: all rows are saved, or none
+        for p in products:
+            conn.execute(
+                "INSERT INTO products (id, title, url, first_seen, last_seen) "
+                "VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET "
+                "title = excluded.title, url = excluded.url, last_seen = excluded.last_seen",
+                (p.id, p.title, p.url, now, now),
+            )
+            conn.execute(
+                "INSERT OR IGNORE INTO price_snapshots "
+                "(product_id, run_id, price_cents, in_stock, captured_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (p.id, run_id, p.price_cents, int(p.in_stock), now),
+            )
