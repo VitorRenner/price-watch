@@ -2,8 +2,17 @@ import sqlite3
 
 import pytest
 
-from price_watch.models import Product
-from price_watch.storage import connect, finish_run, save_products, start_run
+from price_watch.models import Product, Snapshot
+from price_watch.storage import (
+    connect,
+    finish_run,
+    get_run,
+    latest_run_id,
+    previous_ok_run_id,
+    save_products,
+    snapshots_for_run,
+    start_run,
+)
 
 T1 = "2026-12-15T10:00:00+00:00"
 T2 = "2026-12-16T10:00:00+00:00"
@@ -94,3 +103,35 @@ def test_two_runs_keep_price_history(conn):
     assert title == "New title"  # latest title wins
     assert first_seen == T1  # first_seen never changes
     assert last_seen == T2  # last_seen moves forward
+
+
+# ---------- reading runs back (used by diff) ----------
+
+def make_run(conn, status: str, products: list[Product], pages: int = 1) -> int:
+    run_id = start_run(conn, T1)
+    save_products(conn, run_id, products, T1)
+    finish_run(conn, run_id, status=status, pages=pages, items=len(products), errors=0, now=T2)
+    return run_id
+
+
+def test_get_run_and_latest_run_id(conn):
+    assert latest_run_id(conn) is None
+    run_id = make_run(conn, "ok", [], pages=2)
+    assert latest_run_id(conn) == run_id
+    assert get_run(conn, run_id) == ("ok", 2)
+    assert get_run(conn, 999) is None
+
+
+def test_previous_ok_run_skips_failed_runs(conn):
+    first = make_run(conn, "ok", [])
+    make_run(conn, "failed", [])
+    third = make_run(conn, "ok", [])
+    assert previous_ok_run_id(conn, third) == first
+    assert previous_ok_run_id(conn, first) is None
+
+
+def test_snapshots_for_run_returns_only_that_run(conn):
+    run_1 = make_run(conn, "ok", [make_product("a", price_cents=1000)])
+    run_2 = make_run(conn, "ok", [make_product("a", price_cents=900, in_stock=False)])
+    assert snapshots_for_run(conn, run_1) == {"a": Snapshot("a", "Book One", 1000, True)}
+    assert snapshots_for_run(conn, run_2) == {"a": Snapshot("a", "Book One", 900, False)}

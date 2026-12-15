@@ -1,7 +1,7 @@
 import sqlite3
 from pathlib import Path
 
-from price_watch.models import Product
+from price_watch.models import Product, Snapshot
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS products (
@@ -87,3 +87,36 @@ def save_products(
                 "VALUES (?, ?, ?, ?, ?)",
                 (p.id, run_id, p.price_cents, int(p.in_stock), now),
             )
+
+def get_run(conn: sqlite3.Connection, run_id: int) -> tuple[str, int] | None:
+    """Return (status, pages) for a run, or None if it doesn't exist."""
+    row = conn.execute("SELECT status, pages FROM runs WHERE id = ?", (run_id,)).fetchone()
+    return (row[0], row[1]) if row else None
+
+
+def latest_run_id(conn: sqlite3.Connection) -> int | None:
+    """Return the id of the most recent run, or None if there are no runs."""
+    return conn.execute("SELECT MAX(id) FROM runs").fetchone()[0]
+
+
+def previous_ok_run_id(conn: sqlite3.Connection, run_id: int) -> int | None:
+    """Return the last successful run before run_id (failed runs are skipped)."""
+    row = conn.execute(
+        "SELECT id FROM runs WHERE id < ? AND status = 'ok' ORDER BY id DESC LIMIT 1",
+        (run_id,),
+    ).fetchone()
+    return row[0] if row else None
+
+
+def snapshots_for_run(conn: sqlite3.Connection, run_id: int) -> dict[str, Snapshot]:
+    """Return every product saved in one run, keyed by product id."""
+    rows = conn.execute(
+        "SELECT s.product_id, p.title, s.price_cents, s.in_stock "
+        "FROM price_snapshots s JOIN products p ON p.id = s.product_id "
+        "WHERE s.run_id = ?",
+        (run_id,),
+    ).fetchall()
+    return {
+        product_id: Snapshot(product_id, title, price_cents, bool(in_stock))
+        for product_id, title, price_cents, in_stock in rows
+    }
