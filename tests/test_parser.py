@@ -22,7 +22,7 @@ def test_page_has_20_products():
 def test_first_product_is_complete():
     products, _ = parse_listing(load_fixture(), PAGE_URL)
     p = products[0]
-    assert p.title == "A Light in the Attic"  # completo, sem "..."
+    assert p.title == "A Light in the Attic"  # full title, not the truncated "..." text
     assert p.url == "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html"
     assert p.id == "a-light-in-the-attic_1000"
     assert p.price_cents == 5177
@@ -35,7 +35,7 @@ def test_finds_next_page():
 
 
 def test_last_page_has_no_next():
-    html = "<html><body></body></html>"  # sem li.next e sem produtos
+    html = "<html><body></body></html>"  # no li.next and no products
     products, next_url = parse_listing(html, PAGE_URL)
     assert products == []
     assert next_url is None
