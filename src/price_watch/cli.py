@@ -9,6 +9,7 @@ from typing import Protocol
 from price_watch.diff import compare
 from price_watch.fetcher import Fetcher, FetchError
 from price_watch.parser import parse_listing
+from price_watch.sheets import open_spreadsheet, sync
 from price_watch.storage import (
     connect,
     finish_run,
@@ -22,6 +23,7 @@ from price_watch.storage import (
 
 DEFAULT_START_URL = "https://books.toscrape.com/catalogue/page-1.html"
 DEFAULT_DB_PATH = "data/price_watch.db"
+SHEET_VARIABLES = ("GOOGLE_SERVICE_ACCOUNT_JSON", "PRICEWATCH_SHEET_ID")
 
 
 class PageFetcher(Protocol):
@@ -119,6 +121,20 @@ def show_diff(db_path: str, run_id: int | None = None) -> int:
     return 0
 
 
+def publish_to_sheet(db_path: str, spreadsheet=None) -> None:
+    """Sync the sheet. A failure is reported but does not fail the run: data is in the DB."""
+    conn = connect(db_path)
+    try:
+        if spreadsheet is None:
+            spreadsheet = open_spreadsheet(*(os.environ[name] for name in SHEET_VARIABLES))
+        sync(spreadsheet, conn)
+        print("sheet updated")
+    except Exception as exc:  # noqa: BLE001 - network, permissions, bad credentials...
+        print(f"error: sheet sync failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+    finally:
+        conn.close()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="price-watch", description="Track catalog prices.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -131,13 +147,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--delay", type=float, default=float(os.getenv("PRICEWATCH_DELAY_SECONDS", "1.0"))
     )
 
+    scrape.add_argument("--sheet", action="store_true", help="publish the results to Google Sheets")
+
     diff = commands.add_parser("diff", help="show what changed since the previous ok run")
     diff.add_argument("--run", type=int, default=None, help="run id (default: latest run)")
     diff.add_argument("--db", default=os.getenv("PRICEWATCH_DB_PATH", DEFAULT_DB_PATH))
     return parser
 
 
-def main(argv: list[str] | None = None, fetcher: PageFetcher | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    fetcher: PageFetcher | None = None,
+    spreadsheet=None,
+) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "diff":
         return show_diff(args.db, args.run)
@@ -145,6 +167,11 @@ def main(argv: list[str] | None = None, fetcher: PageFetcher | None = None) -> i
     if args.pages < 1:
         print("error: --pages must be at least 1", file=sys.stderr)
         return 2
+    if args.sheet and spreadsheet is None:
+        missing = [name for name in SHEET_VARIABLES if not os.getenv(name)]
+        if missing:
+            print(f"error: --sheet needs {', '.join(missing)}", file=sys.stderr)
+            return 2
 
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
     fetcher = fetcher or Fetcher(delay_seconds=args.delay)
@@ -154,6 +181,8 @@ def main(argv: list[str] | None = None, fetcher: PageFetcher | None = None) -> i
         f"{result.pages} pages, {result.items} products, {result.errors} errors, "
         f"run #{result.run_id} ({result.status})"
     )
+    if args.sheet and result.status == "ok":
+        publish_to_sheet(args.db, spreadsheet)
     return 0 if result.status == "ok" else 1
 
 
