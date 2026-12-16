@@ -22,6 +22,7 @@ env:
 jobs:
   scrape:
     name: scrape the demo store
+    if: github.ref == 'refs/heads/master' # other branches must not touch the real history
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -64,10 +65,10 @@ jobs:
           curl --silent --fail --retry 10 --retry-connrefused --retry-delay 1 \
             --output /dev/null "http://127.0.0.1:$PORT/page-1.html"
 
-          sheet=()
-          if [ -n "${GOOGLE_SERVICE_ACCOUNT_JSON:-}" ] && [ -n "${PRICEWATCH_SHEET_ID:-}" ]; then
-            sheet=(--sheet)
-          else
+          # With only one secret set, --sheet makes the run fail and name the missing one.
+          sheet=(--sheet)
+          if [ -z "${GOOGLE_SERVICE_ACCOUNT_JSON:-}${PRICEWATCH_SHEET_ID:-}" ]; then
+            sheet=()
             echo "::warning::Google Sheets secrets are not set, the sheet was not updated"
           fi
           uv run --no-sync price-watch scrape --url "http://127.0.0.1:$PORT/page-1.html" \

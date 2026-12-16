@@ -37,18 +37,18 @@ git clone https://github.com/VitorRenner/price-watch.git
 cd price-watch
 uv sync
 
-# Day 1 of the store, served on your machine
 uv run python -m price_watch.fake_store --day 1
-python3 -m http.server 8765 --bind 127.0.0.1 --directory demo_site > /dev/null 2>&1 &
+uv run python -m http.server 8765 --bind 127.0.0.1 --directory demo_site > /dev/null 2>&1 &
 uv run price-watch scrape --url http://127.0.0.1:8765/page-1.html --db data/demo.db
 
-# Day 2: prices and stock move
 uv run python -m price_watch.fake_store --day 2
 uv run price-watch scrape --url http://127.0.0.1:8765/page-1.html --db data/demo.db
 uv run price-watch diff --db data/demo.db
 
-kill %1   # stop the local server
+kill %1
 ```
+
+The first block of commands builds day 1 and serves it on your machine, the second builds day 2 and compares both, and `kill %1` stops the local server.
 
 To scrape a public site instead, run `uv run price-watch scrape`: it reads two pages of [books.toscrape.com](https://books.toscrape.com), a sandbox built for scraping practice.
 
@@ -140,9 +140,11 @@ price_snapshots  (product_id, run_id, price_cents, in_stock, captured_at)
 ## Development
 
 ```bash
-uv run pytest          # no internet needed
-uv run ruff check .    # lint
+uv run pytest
+uv run ruff check .
 ```
+
+The tests need no internet connection.
 
 ## Compliance notes
 
@@ -156,7 +158,7 @@ For a real client, the target site's terms of use and data protection laws (LGPD
 
 ## Adapting it to another store
 
-The page layout is read in one place, [`parser.py`](src/price_watch/parser.py). Supporting another site means changing its selectors and the price format; storage, comparison and export stay the same as long as each product has an id, a title, a price and a stock status.
+The page layout is read in [`parser.py`](src/price_watch/parser.py), so supporting another site starts with its selectors. Prices are currently read and shown as British pounds: another currency also needs changes to the price parsing in `parser.py`, the report format in `cli.py` and the column names in `sheets.py`. Storage and comparison stay the same as long as each product has an id, a title, a price and a stock status.
 
 ## Roadmap
 
