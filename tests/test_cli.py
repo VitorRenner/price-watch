@@ -1,6 +1,8 @@
 import sqlite3
 from pathlib import Path
 
+from test_sheets import FakeSpreadsheet
+
 from price_watch.cli import main, run_scrape
 from price_watch.fetcher import FetchError
 
@@ -108,3 +110,44 @@ def test_diff_refuses_a_failed_run(tmp_path):
 def test_diff_without_database(tmp_path, capsys):
     assert main(["diff", "--db", str(tmp_path / "missing.db")]) == 0
     assert "no runs yet" in capsys.readouterr().out
+
+
+# ---------- scrape --sheet ----------
+
+ONE_PAGE = {PAGE_1: PAGE_1_HTML, PAGE_2: LAST_PAGE_HTML}
+
+
+class BrokenSpreadsheet:
+    def worksheet(self, title):
+        raise RuntimeError("API is down")
+
+
+def test_scrape_with_sheet_fills_both_tabs(tmp_path):
+    spreadsheet = FakeSpreadsheet()
+    args = ["scrape", "--sheet", "--db", str(tmp_path / "test.db")]
+    assert main(args, fetcher=FakeFetcher(ONE_PAGE), spreadsheet=spreadsheet) == 0
+    assert len(spreadsheet.tabs["Products"].values) == 21  # header + 20 books
+    assert len(spreadsheet.tabs["Changes"].values) == 1  # header only
+
+
+def test_failed_scrape_does_not_touch_the_sheet(tmp_path):
+    spreadsheet = FakeSpreadsheet()
+    args = ["scrape", "--sheet", "--db", str(tmp_path / "test.db")]
+    assert main(args, fetcher=FakeFetcher({}), spreadsheet=spreadsheet) == 1
+    assert spreadsheet.tabs == {}
+
+
+def test_sheet_failure_is_logged_and_keeps_the_exit_code(tmp_path, capsys):
+    args = ["scrape", "--sheet", "--db", str(tmp_path / "test.db")]
+    assert main(args, fetcher=FakeFetcher(ONE_PAGE), spreadsheet=BrokenSpreadsheet()) == 0
+    assert "error: sheet sync failed: RuntimeError: API is down" in capsys.readouterr().err
+
+
+def test_sheet_without_credentials_stops_before_scraping(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("GOOGLE_SERVICE_ACCOUNT_JSON", raising=False)
+    monkeypatch.delenv("PRICEWATCH_SHEET_ID", raising=False)
+    fetcher = FakeFetcher(ONE_PAGE)
+    assert main(["scrape", "--sheet", "--db", str(tmp_path / "test.db")], fetcher=fetcher) == 2
+    assert fetcher.requested == []
+    err = capsys.readouterr().err
+    assert "GOOGLE_SERVICE_ACCOUNT_JSON" in err and "PRICEWATCH_SHEET_ID" in err

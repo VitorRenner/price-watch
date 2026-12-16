@@ -120,3 +120,24 @@ def snapshots_for_run(conn: sqlite3.Connection, run_id: int) -> dict[str, Snapsh
         product_id: Snapshot(product_id, title, price_cents, bool(in_stock))
         for product_id, title, price_cents, in_stock in rows
     }
+
+
+def ok_runs(conn: sqlite3.Connection) -> list[tuple[int, int, str]]:
+    """Return (id, pages, finished_at) for every successful run, oldest first."""
+    return conn.execute(
+        "SELECT id, pages, finished_at FROM runs WHERE status = 'ok' ORDER BY id"
+    ).fetchall()
+
+
+def products_for_run(conn: sqlite3.Connection, run_id: int) -> list[Product]:
+    """Return the catalog as saved in one run, ordered by title."""
+    rows = conn.execute(
+        "SELECT p.id, p.title, p.url, s.price_cents, s.in_stock "
+        "FROM price_snapshots s JOIN products p ON p.id = s.product_id "
+        "WHERE s.run_id = ? ORDER BY p.title, p.id",
+        (run_id,),
+    ).fetchall()
+    return [
+        Product(product_id, title, url, price_cents, bool(in_stock))
+        for product_id, title, url, price_cents, in_stock in rows
+    ]

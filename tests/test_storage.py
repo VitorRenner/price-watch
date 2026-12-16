@@ -8,7 +8,9 @@ from price_watch.storage import (
     finish_run,
     get_run,
     latest_run_id,
+    ok_runs,
     previous_ok_run_id,
+    products_for_run,
     save_products,
     snapshots_for_run,
     start_run,
@@ -135,3 +137,20 @@ def test_snapshots_for_run_returns_only_that_run(conn):
     run_2 = make_run(conn, "ok", [make_product("a", price_cents=900, in_stock=False)])
     assert snapshots_for_run(conn, run_1) == {"a": Snapshot("a", "Book One", 1000, True)}
     assert snapshots_for_run(conn, run_2) == {"a": Snapshot("a", "Book One", 900, False)}
+
+
+# ---------- reading runs back (used by sheets) ----------
+
+def test_ok_runs_skips_failed_runs(conn):
+    first = make_run(conn, "ok", [], pages=1)
+    make_run(conn, "failed", [])
+    third = make_run(conn, "ok", [], pages=2)
+    assert ok_runs(conn) == [(first, 1, T2), (third, 2, T2)]
+
+
+def test_products_for_run_returns_that_run_ordered_by_title(conn):
+    b = make_product("b", title="Beta")
+    a = make_product("a", title="Alpha", in_stock=False)
+    run_1 = make_run(conn, "ok", [b, a])
+    make_run(conn, "ok", [make_product("c", title="Gamma")])
+    assert products_for_run(conn, run_1) == [a, b]
