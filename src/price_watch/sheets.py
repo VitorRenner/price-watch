@@ -18,6 +18,7 @@ CHANGES_HEADER = ["detected_at_utc", "change", "title", "old_price_gbp", "new_pr
 def open_spreadsheet(credentials_json: str, sheet_id: str) -> gspread.Spreadsheet:
     """Log in with a service account (JSON content, not a file path) and open the sheet."""
     client = gspread.service_account_from_dict(json.loads(credentials_json))
+    client.set_timeout(30)  # the default waits forever
     return client.open_by_key(sheet_id)
 
 
@@ -39,7 +40,7 @@ def change_rows(conn: sqlite3.Connection) -> list[list]:
         changes = compare(
             snapshots_for_run(conn, previous_id),
             snapshots_for_run(conn, run_id),
-            include_removed=pages == previous_pages,
+            same_scope=pages == previous_pages,
         )
         rows += [
             [

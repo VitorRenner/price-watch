@@ -65,6 +65,10 @@ def run_scrape(fetcher: PageFetcher, db_path: str, start_url: str, max_pages: in
             pages += 1
             items += len(products)
 
+        if errors == 0 and items == 0:  # the site changed or is down for maintenance
+            print(f"error: no products found: {start_url}", file=sys.stderr)
+            errors += 1
+
         status = "ok" if errors == 0 else "failed"
         finish_run(conn, run_id, status, pages, items, errors, utc_now())
         return RunResult(run_id, status, pages, items, errors)
@@ -107,7 +111,7 @@ def show_diff(db_path: str, run_id: int | None = None) -> int:
         changes = compare(
             snapshots_for_run(conn, previous_id),
             snapshots_for_run(conn, run_id),
-            include_removed=pages == previous_pages,  # same pages scraped -> "removed" is real
+            same_scope=pages == previous_pages,  # else "new"/"removed" would be false
         )
     finally:
         conn.close()
@@ -129,6 +133,12 @@ def publish_to_sheet(db_path: str, spreadsheet=None) -> None:
             spreadsheet = open_spreadsheet(*(os.environ[name] for name in SHEET_VARIABLES))
         sync(spreadsheet, conn)
         print("sheet updated")
+    except PermissionError:  # HTTP 403 from Google, raised without a message
+        print(
+            "error: sheet sync failed: permission denied. Check that you share the sheet with "
+            "the service account's client_email as Editor and that the Sheets API is enabled.",
+            file=sys.stderr,
+        )
     except Exception as exc:  # noqa: BLE001 - network, permissions, bad credentials...
         print(f"error: sheet sync failed: {type(exc).__name__}: {exc}", file=sys.stderr)
     finally:

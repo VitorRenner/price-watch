@@ -1,8 +1,15 @@
+import gspread
 import pytest
 from gspread.exceptions import WorksheetNotFound
 
 from price_watch.models import Product
-from price_watch.sheets import CHANGES_HEADER, PRODUCTS_HEADER, product_rows, sync
+from price_watch.sheets import (
+    CHANGES_HEADER,
+    PRODUCTS_HEADER,
+    open_spreadsheet,
+    product_rows,
+    sync,
+)
 from price_watch.storage import connect, finish_run, save_products, start_run
 
 T1 = "2026-12-15T10:00:00+00:00"
@@ -97,3 +104,17 @@ def test_without_an_ok_run_nothing_is_written(conn):
     spreadsheet = FakeSpreadsheet()
     sync(spreadsheet, conn)
     assert spreadsheet.tabs == {}
+
+
+def test_google_requests_have_a_timeout(monkeypatch):
+    class FakeClient:
+        timeout = None
+
+        def set_timeout(self, timeout):
+            self.timeout = timeout
+
+        def open_by_key(self, key):
+            return (key, self.timeout)
+
+    monkeypatch.setattr(gspread, "service_account_from_dict", lambda info: FakeClient())
+    assert open_spreadsheet("{}", "sheet-id") == ("sheet-id", 30)
