@@ -1,0 +1,105 @@
+name: Daily run
+
+on:
+  schedule:
+    - cron: "17 9 * * *" # 09:17 UTC (06:17 in Brasilia)
+  workflow_dispatch:
+
+permissions:
+  contents: write # to save the price history on the "data" branch
+
+concurrency:
+  group: daily-run # two runs at once would lose history
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PORT: "8000"
+  PRICEWATCH_DB_PATH: data/price_watch.db
+
+jobs:
+  scrape:
+    name: scrape the demo store
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+
+      - name: Install the project
+        run: uv sync --locked --no-dev
+
+      - name: Restore the price history
+        run: |
+          mkdir -p data
+          # Exit code 2 means the branch does not exist yet (first run). Anything else is an error.
+          found=0
+          git ls-remote --exit-code --heads origin data > /dev/null || found=$?
+          if [ "$found" -eq 0 ]; then
+            git fetch --depth=1 origin data
+            git show FETCH_HEAD:price_watch.db > "$PRICEWATCH_DB_PATH"
+          elif [ "$found" -ne 2 ]; then
+            exit "$found"
+          fi
+
+      - name: Scrape today's store
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          PRICEWATCH_SHEET_ID: ${{ secrets.PRICEWATCH_SHEET_ID }}
+        run: |
+          day=$(python3 -c "from datetime import UTC, date, datetime; print((datetime.now(UTC).date() - date(2026, 12, 1)).days + 1)")
+          uv run --no-sync python -m price_watch.fake_store --day "$day" --out demo_site
+
+          python3 -m http.server "$PORT" --bind 127.0.0.1 --directory demo_site > /dev/null 2>&1 &
+          trap "kill $!" EXIT
+          curl --silent --fail --retry 10 --retry-connrefused --retry-delay 1 \
+            --output /dev/null "http://127.0.0.1:$PORT/page-1.html"
+
+          sheet=()
+          if [ -n "${GOOGLE_SERVICE_ACCOUNT_JSON:-}" ] && [ -n "${PRICEWATCH_SHEET_ID:-}" ]; then
+            sheet=(--sheet)
+          else
+            echo "::warning::Google Sheets secrets are not set, the sheet was not updated"
+          fi
+          uv run --no-sync price-watch scrape --url "http://127.0.0.1:$PORT/page-1.html" \
+            ${sheet[@]+"${sheet[@]}"} 2> >(tee errors.log >&2)
+
+      - name: Show what changed
+        run: |
+          {
+            echo '```'
+            uv run --no-sync price-watch diff
+            echo '```'
+          } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+      - name: Save the price history
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          # The "data" branch holds only the database, apart from the code history.
+          blob=$(git hash-object -w "$PRICEWATCH_DB_PATH")
+          tree=$(printf '100644 blob %s\tprice_watch.db\n' "$blob" | git mktree)
+          parent=()
+          if git ls-remote --exit-code --heads origin data > /dev/null; then
+            git fetch --depth=1 origin data
+            parent=(-p "$(git rev-parse FETCH_HEAD)")
+          fi
+          commit=$(git commit-tree "$tree" ${parent[@]+"${parent[@]}"} -m "data: daily run")
+          git push origin "$commit:refs/heads/data"
+
+      # A sheet failure does not fail the scrape, but here it must not go unnoticed.
+      - name: Fail if the sheet was not updated
+        run: |
+          if grep -q "sheet sync failed" errors.log; then exit 1; fi
