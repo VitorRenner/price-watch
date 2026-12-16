@@ -18,6 +18,7 @@ CHANGES_HEADER = ["detected_at_utc", "change", "title", "old_price_gbp", "new_pr
 def open_spreadsheet(credentials_json: str, sheet_id: str) -> gspread.Spreadsheet:
     """Log in with a service account (JSON content, not a file path) and open the sheet."""
     client = gspread.service_account_from_dict(json.loads(credentials_json))
+    client.set_timeout(30)  # the default waits forever
     return client.open_by_key(sheet_id)
 
 
