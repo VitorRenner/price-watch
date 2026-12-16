@@ -172,4 +172,4 @@ The page layout is read in one place, [`parser.py`](src/price_watch/parser.py). 
 
 ## Author
 
-Built by **Vitor Renner**, data engineer focused on Python ETL pipelines, web scraping and automation.
+Built by **Vitor Renner**, Software Engineering student focused on Python ETL pipelines, web scraping and automation.
