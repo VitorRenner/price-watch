@@ -160,3 +160,13 @@ def test_run_without_products_fails_and_keeps_the_sheet(tmp_path, capsys):
     assert main(args, fetcher=fetcher, spreadsheet=spreadsheet) == 1
     assert spreadsheet.tabs == {}
     assert "no products found" in capsys.readouterr().err
+
+
+def test_permission_error_says_how_to_fix_it(tmp_path, capsys):
+    class PrivateSpreadsheet:
+        def worksheet(self, title):
+            raise PermissionError  # what gspread raises on HTTP 403, with no message
+
+    args = ["scrape", "--sheet", "--db", str(tmp_path / "test.db")]
+    assert main(args, fetcher=FakeFetcher(ONE_PAGE), spreadsheet=PrivateSpreadsheet()) == 0
+    assert "share the sheet with the service account" in capsys.readouterr().err

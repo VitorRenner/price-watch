@@ -133,6 +133,12 @@ def publish_to_sheet(db_path: str, spreadsheet=None) -> None:
             spreadsheet = open_spreadsheet(*(os.environ[name] for name in SHEET_VARIABLES))
         sync(spreadsheet, conn)
         print("sheet updated")
+    except PermissionError:  # HTTP 403 from Google, raised without a message
+        print(
+            "error: sheet sync failed: permission denied. Check that you share the sheet with "
+            "the service account's client_email as Editor and that the Sheets API is enabled.",
+            file=sys.stderr,
+        )
     except Exception as exc:  # noqa: BLE001 - network, permissions, bad credentials...
         print(f"error: sheet sync failed: {type(exc).__name__}: {exc}", file=sys.stderr)
     finally:
