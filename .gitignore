@@ -13,3 +13,6 @@ wheels/
 .env
 data/
 *.db
+
+# Generated demo store
+demo_site/
