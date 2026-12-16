@@ -65,6 +65,10 @@ def run_scrape(fetcher: PageFetcher, db_path: str, start_url: str, max_pages: in
             pages += 1
             items += len(products)
 
+        if errors == 0 and items == 0:  # the site changed or is down for maintenance
+            print(f"error: no products found: {start_url}", file=sys.stderr)
+            errors += 1
+
         status = "ok" if errors == 0 else "failed"
         finish_run(conn, run_id, status, pages, items, errors, utc_now())
         return RunResult(run_id, status, pages, items, errors)

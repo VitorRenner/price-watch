@@ -151,3 +151,12 @@ def test_sheet_without_credentials_stops_before_scraping(tmp_path, capsys, monke
     assert fetcher.requested == []
     err = capsys.readouterr().err
     assert "GOOGLE_SERVICE_ACCOUNT_JSON" in err and "PRICEWATCH_SHEET_ID" in err
+
+
+def test_run_without_products_fails_and_keeps_the_sheet(tmp_path, capsys):
+    spreadsheet = FakeSpreadsheet()
+    args = ["scrape", "--sheet", "--db", str(tmp_path / "test.db")]
+    fetcher = FakeFetcher({PAGE_1: LAST_PAGE_HTML})  # HTTP 200, but no products
+    assert main(args, fetcher=fetcher, spreadsheet=spreadsheet) == 1
+    assert spreadsheet.tabs == {}
+    assert "no products found" in capsys.readouterr().err
