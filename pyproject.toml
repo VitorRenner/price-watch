@@ -1,7 +1,7 @@
 [project]
 name = "price-watch"
 version = "0.1.0"
-description = "Add your description here"
+description = "Track catalog prices and stock: polite scraper, price history, change detection and Google Sheets export."
 readme = "README.md"
 authors = [
     { name = "Vitor R. Renner", email = "vitor.renner.vrr@gmail.com" }
