@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
-from price_watch.diff import compare
+from price_watch.diff import compare, format_price
 from price_watch.fetcher import Fetcher, FetchError
 from price_watch.parser import parse_listing
 from price_watch.sheets import open_spreadsheet, sync
@@ -15,15 +15,18 @@ from price_watch.storage import (
     finish_run,
     get_run,
     latest_run_id,
+    ok_runs,
     previous_ok_run_id,
     save_products,
     snapshots_for_run,
     start_run,
 )
+from price_watch.telegram import build_message, send_message
 
 DEFAULT_START_URL = "https://books.toscrape.com/catalogue/page-1.html"
 DEFAULT_DB_PATH = "data/price_watch.db"
 SHEET_VARIABLES = ("GOOGLE_SERVICE_ACCOUNT_JSON", "PRICEWATCH_SHEET_ID")
+TELEGRAM_VARIABLES = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
 
 
 class PageFetcher(Protocol):
@@ -74,11 +77,6 @@ def run_scrape(fetcher: PageFetcher, db_path: str, start_url: str, max_pages: in
         return RunResult(run_id, status, pages, items, errors)
     finally:
         conn.close()
-
-
-def format_price(cents: int | None) -> str:
-    """5177 -> "£51.77"; None -> "-"."""
-    return "-" if cents is None else f"£{cents // 100}.{cents % 100:02d}"
 
 
 def show_diff(db_path: str, run_id: int | None = None) -> int:
@@ -145,6 +143,34 @@ def publish_to_sheet(db_path: str, spreadsheet=None) -> None:
         conn.close()
 
 
+def notify_telegram(db_path: str, send=send_message) -> None:
+    """Send what changed in the latest ok run. Like the sheet, a failure does not fail the run."""
+    conn = connect(db_path)
+    try:
+        runs = ok_runs(conn)
+        if len(runs) < 2:
+            print("telegram: first ok run, nothing to compare")
+            return
+        (previous_id, previous_pages, _), (run_id, pages, _) = runs[-2:]
+        changes = compare(
+            snapshots_for_run(conn, previous_id),
+            snapshots_for_run(conn, run_id),
+            same_scope=pages == previous_pages,
+        )
+    finally:
+        conn.close()
+
+    if not changes:
+        print("telegram: no changes, nothing sent")
+        return
+    try:
+        token, chat_id = (os.environ[name] for name in TELEGRAM_VARIABLES)
+        send(token, chat_id, build_message(changes))
+        print("telegram alert sent")
+    except Exception as exc:  # noqa: BLE001 - network, wrong token or chat id...
+        print(f"error: telegram alert failed: {exc}", file=sys.stderr)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="price-watch", description="Track catalog prices.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -158,6 +184,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     scrape.add_argument("--sheet", action="store_true", help="publish the results to Google Sheets")
+    scrape.add_argument("--telegram", action="store_true", help="send the changes to Telegram")
 
     diff = commands.add_parser("diff", help="show what changed since the previous ok run")
     diff.add_argument("--run", type=int, default=None, help="run id (default: latest run)")
@@ -169,6 +196,7 @@ def main(
     argv: list[str] | None = None,
     fetcher: PageFetcher | None = None,
     spreadsheet=None,
+    send=send_message,
 ) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "diff":
@@ -182,6 +210,11 @@ def main(
         if missing:
             print(f"error: --sheet needs {', '.join(missing)}", file=sys.stderr)
             return 2
+    if args.telegram:
+        missing = [name for name in TELEGRAM_VARIABLES if not os.getenv(name)]
+        if missing:
+            print(f"error: --telegram needs {', '.join(missing)}", file=sys.stderr)
+            return 2
 
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
     fetcher = fetcher or Fetcher(delay_seconds=args.delay)
@@ -193,6 +226,8 @@ def main(
     )
     if args.sheet and result.status == "ok":
         publish_to_sheet(args.db, spreadsheet)
+    if args.telegram and result.status == "ok":
+        notify_telegram(args.db, send)
     return 0 if result.status == "ok" else 1
 
 

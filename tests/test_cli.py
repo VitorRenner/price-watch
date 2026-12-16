@@ -170,3 +170,44 @@ def test_permission_error_says_how_to_fix_it(tmp_path, capsys):
     args = ["scrape", "--sheet", "--db", str(tmp_path / "test.db")]
     assert main(args, fetcher=FakeFetcher(ONE_PAGE), spreadsheet=PrivateSpreadsheet()) == 0
     assert "share the sheet with the service account" in capsys.readouterr().err
+
+
+def scrape_twice_with_telegram(tmp_path, monkeypatch, send) -> int:
+    """Two runs with one price change between them. Returns the second exit code."""
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "42")
+    args = ["scrape", "--telegram", "--pages", "1", "--db", str(tmp_path / "test.db")]
+    main(args, fetcher=FakeFetcher({PAGE_1: PAGE_1_HTML}), send=send)
+    changed = PAGE_1_HTML.replace("51.77", "40.00")
+    return main(args, fetcher=FakeFetcher({PAGE_1: changed}), send=send)
+
+
+def test_telegram_gets_the_changes_but_nothing_on_the_first_run(tmp_path, monkeypatch):
+    sent = []
+
+    assert scrape_twice_with_telegram(tmp_path, monkeypatch, lambda *args: sent.append(args)) == 0
+
+    assert len(sent) == 1
+    token, chat_id, text = sent[0]
+    assert (token, chat_id) == ("token", "42")
+    assert "price_down: A Light in the Attic £51.77 -> £40.00" in text
+
+
+def test_telegram_failure_is_logged_and_keeps_the_exit_code(tmp_path, monkeypatch, capsys):
+    def fail(*args):
+        raise RuntimeError("chat not found")
+
+    assert scrape_twice_with_telegram(tmp_path, monkeypatch, fail) == 0
+    assert "telegram alert failed: chat not found" in capsys.readouterr().err
+
+
+def test_telegram_without_credentials_stops_before_scraping(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
+    fetcher = FakeFetcher({PAGE_1: PAGE_1_HTML})
+
+    code = main(["scrape", "--telegram", "--db", str(tmp_path / "test.db")], fetcher=fetcher)
+
+    assert code == 2
+    assert fetcher.requested == []
+    assert "--telegram needs TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID" in capsys.readouterr().err

@@ -4,6 +4,11 @@ from price_watch.models import Change, ChangeKind, Snapshot
 KIND_ORDER = {kind: position for position, kind in enumerate(ChangeKind)}
 
 
+def format_price(cents: int | None) -> str:
+    """5177 -> "£51.77"; None -> "-"."""
+    return "-" if cents is None else f"£{cents // 100}.{cents % 100:02d}"
+
+
 def compare(
     old: dict[str, Snapshot], new: dict[str, Snapshot], same_scope: bool = True
 ) -> list[Change]:

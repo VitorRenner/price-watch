@@ -5,7 +5,7 @@
 
 > Your competitors change prices every week. Price Watch checks their catalog on a schedule, keeps the full price history and tells you only what changed.
 
-A small, production-style web scraping pipeline in Python: it downloads a product catalog politely, stores every run in SQLite, compares it with the previous one and publishes the results to Google Sheets.
+A small, production-style web scraping pipeline in Python: it downloads a product catalog politely, stores every run in SQLite, compares it with the previous one, publishes the results to Google Sheets and sends the changes to Telegram.
 
 ```
 new            Basic Bottle #41  - -> £42.16
@@ -24,6 +24,7 @@ run #2 vs run #1: 24 change(s)
 - **Stores** every run in SQLite, so the price and stock history is never lost.
 - **Detects changes:** new and removed products, price up or down, out of stock and back in stock.
 - **Publishes** the current catalog and the change history to Google Sheets.
+- **Alerts** you on Telegram when something changes.
 - **Runs every day** on GitHub Actions, with no server to maintain.
 
 ## Try the demo
@@ -60,7 +61,8 @@ The [daily workflow](.github/workflows/daily.yml) runs at 09:17 UTC and can also
 2. generates the store for the current day and scrapes it;
 3. writes the changes to the run summary;
 4. updates the Google Sheet, when the two secrets below are set;
-5. saves the history back to the `data` branch.
+5. sends a Telegram alert, when the two Telegram secrets are set;
+6. saves the history back to the `data` branch.
 
 ## Google Sheets export
 
@@ -83,6 +85,18 @@ On GitHub, add both as repository secrets (Settings → Secrets and variables �
 
 The sheet gets two tabs: **Products** (the latest run) and **Changes** (the full history, newest first).
 
+## Telegram alerts
+
+1. In Telegram, talk to [@BotFather](https://t.me/BotFather), send `/newbot` and copy the bot token.
+2. Send any message to your new bot, then open `https://api.telegram.org/bot<token>/getUpdates` and copy the `chat.id` value.
+3. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, in `.env` on your machine or as repository secrets on GitHub.
+
+```bash
+uv run --env-file .env price-watch scrape --telegram
+```
+
+The message is sent only when something changed since the previous successful run.
+
 ## Configuration
 
 | Command | Flag | Environment variable | Default |
@@ -92,6 +106,7 @@ The sheet gets two tabs: **Products** (the latest run) and **Changes** (the full
 | `scrape` | `--url` | `PRICEWATCH_START_URL` | `https://books.toscrape.com/catalogue/page-1.html` |
 | `scrape` | `--delay` | `PRICEWATCH_DELAY_SECONDS` | `1.0` |
 | `scrape` | `--sheet` | | off |
+| `scrape` | `--telegram` | | off |
 | `diff` | `--run` | | latest run |
 
 Exit codes: `0` ok, `1` the run failed (for example, a page could not be downloaded), `2` invalid arguments.
@@ -106,6 +121,7 @@ flowchart LR
     S --> D["diff.py<br/>compare two runs"]
     D --> R["terminal report"]
     D --> G["sheets.py<br/>Google Sheets"]
+    D --> T["telegram.py<br/>alerts"]
 ```
 
 | Module | Responsibility |
@@ -115,6 +131,7 @@ flowchart LR
 | `storage.py` | SQLite schema, writes and run tracking |
 | `diff.py` | Pure function: two runs in, list of changes out |
 | `sheets.py` | Writes the two tabs of the spreadsheet |
+| `telegram.py` | Builds and sends the alert, without ever logging the bot token |
 | `cli.py` | The `scrape` and `diff` commands |
 | `fake_store.py` | Generates the fictional store used in the demo |
 
@@ -166,7 +183,8 @@ The page layout is read in [`parser.py`](src/price_watch/parser.py), so supporti
 - [x] Detect changes between runs
 - [x] Export products and changes to Google Sheets
 - [x] Daily schedule on GitHub Actions
-- [ ] Email / Telegram alerts when something changes
+- [x] Telegram alerts when something changes
+- [ ] Email alerts
 
 ## License
 

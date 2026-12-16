@@ -56,6 +56,8 @@ jobs:
         env:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           PRICEWATCH_SHEET_ID: ${{ secrets.PRICEWATCH_SHEET_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           day=$(python3 -c "from datetime import UTC, date, datetime; print((datetime.now(UTC).date() - date(2026, 12, 1)).days + 1)")
           uv run --no-sync python -m price_watch.fake_store --day "$day" --out demo_site
@@ -71,8 +73,13 @@ jobs:
             sheet=()
             echo "::warning::Google Sheets secrets are not set, the sheet was not updated"
           fi
+          telegram=(--telegram)
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}${TELEGRAM_CHAT_ID:-}" ]; then
+            telegram=()
+            echo "::warning::Telegram secrets are not set, no alert was sent"
+          fi
           uv run --no-sync price-watch scrape --url "http://127.0.0.1:$PORT/page-1.html" \
-            ${sheet[@]+"${sheet[@]}"} 2> >(tee errors.log >&2)
+            ${sheet[@]+"${sheet[@]}"} ${telegram[@]+"${telegram[@]}"} 2> >(tee errors.log >&2)
 
       - name: Show what changed
         run: |
@@ -100,7 +107,7 @@ jobs:
           commit=$(git commit-tree "$tree" ${parent[@]+"${parent[@]}"} -m "data: daily run")
           git push origin "$commit:refs/heads/data"
 
-      # A sheet failure does not fail the scrape, but here it must not go unnoticed.
-      - name: Fail if the sheet was not updated
+      # These failures do not fail the scrape, but here they must not go unnoticed.
+      - name: Fail if the sheet or the alert failed
         run: |
-          if grep -q "sheet sync failed" errors.log; then exit 1; fi
+          if grep -qE "sheet sync failed|telegram alert failed" errors.log; then exit 1; fi
