@@ -5,25 +5,22 @@ KIND_ORDER = {kind: position for position, kind in enumerate(ChangeKind)}
 
 
 def compare(
-    old: dict[str, Snapshot], new: dict[str, Snapshot], include_removed: bool = True
+    old: dict[str, Snapshot], new: dict[str, Snapshot], same_scope: bool = True
 ) -> list[Change]:
     """List what changed between two runs (pure function: no database, no network).
 
-    include_removed=False skips "removed" products. Use it when the two runs did not
-    scrape the same number of pages, so a shorter run doesn't look like a mass removal.
+    same_scope=False skips "new" and "removed" products. Use it when the two runs did not
+    scrape the same number of pages: the extra products are not real changes.
     """
     changes: list[Change] = []
 
-    for product_id in new.keys() - old.keys():
+    for product_id in new.keys() - old.keys() if same_scope else ():
         item = new[product_id]
         changes.append(Change(product_id, item.title, ChangeKind.NEW, None, item.price_cents))
 
-    if include_removed:
-        for product_id in old.keys() - new.keys():
-            item = old[product_id]
-            changes.append(
-                Change(product_id, item.title, ChangeKind.REMOVED, item.price_cents, None)
-            )
+    for product_id in old.keys() - new.keys() if same_scope else ():
+        item = old[product_id]
+        changes.append(Change(product_id, item.title, ChangeKind.REMOVED, item.price_cents, None))
 
     for product_id in old.keys() & new.keys():
         before, after = old[product_id], new[product_id]

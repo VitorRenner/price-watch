@@ -39,7 +39,7 @@ def change_rows(conn: sqlite3.Connection) -> list[list]:
         changes = compare(
             snapshots_for_run(conn, previous_id),
             snapshots_for_run(conn, run_id),
-            include_removed=pages == previous_pages,
+            same_scope=pages == previous_pages,
         )
         rows += [
             [

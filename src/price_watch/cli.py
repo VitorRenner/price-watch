@@ -111,7 +111,7 @@ def show_diff(db_path: str, run_id: int | None = None) -> int:
         changes = compare(
             snapshots_for_run(conn, previous_id),
             snapshots_for_run(conn, run_id),
-            include_removed=pages == previous_pages,  # same pages scraped -> "removed" is real
+            same_scope=pages == previous_pages,  # else "new"/"removed" would be false
         )
     finally:
         conn.close()

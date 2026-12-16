@@ -28,7 +28,7 @@ def test_product_only_in_old_run_is_removed():
 
 
 def test_removed_can_be_turned_off():
-    assert compare(by_id(snap("a")), {}, include_removed=False) == []
+    assert compare(by_id(snap("a")), {}, same_scope=False) == []
 
 
 def test_price_down_and_price_up():
@@ -73,3 +73,9 @@ def test_order_is_stable_whatever_the_input_order():
         ChangeKind.REMOVED,
         ChangeKind.PRICE_DOWN,
     ]
+
+
+def test_different_scope_hides_new_products():
+    old = {"a": Snapshot("a", "A", 100, True)}
+    new = {**old, "b": Snapshot("b", "B", 100, True)}
+    assert compare(old, new, same_scope=False) == []
