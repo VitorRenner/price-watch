@@ -12,6 +12,8 @@ from pathlib import Path
 
 PRODUCTS = 40  # constant, so every run has the same scope
 PER_PAGE = 20
+# Absolute and fictional, so the sheet never shows links to the local server.
+PRODUCT_URL = "https://store.example/product-{number}/index.html"
 
 ADJECTIVES = ["Amber", "Basic", "Compact", "Deluxe", "Eco", "Folding", "Grand", "Handy"]
 ITEMS = ["Backpack", "Kettle", "Lamp", "Notebook", "Speaker", "Bottle", "Chair", "Clock"]
@@ -33,7 +35,7 @@ def card(number: int, day: int) -> str:
     stock = "Out of stock" if (number + day) % 13 == 0 else "In stock"
     return (
         '<article class="product_pod">'
-        f'<h3><a href="product-{number}/index.html" title="{title}">{title}</a></h3>'
+        f'<h3><a href="{PRODUCT_URL.format(number=number)}" title="{title}">{title}</a></h3>'
         f'<p class="price_color">£{cents // 100}.{cents % 100:02d}</p>'
         f'<p class="availability">{stock}</p>'
         "</article>"

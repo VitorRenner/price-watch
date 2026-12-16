@@ -21,6 +21,13 @@ def snapshots(day: int) -> dict[str, Snapshot]:
     return found
 
 
+def test_product_links_do_not_depend_on_where_the_store_is_served():
+    products, _ = parse_listing(render_pages(1)["page-1.html"], BASE_URL + "page-1.html")
+
+    assert products[0].url == "https://store.example/product-1/index.html"
+    assert products[0].id == "product-1"
+
+
 def test_store_has_two_pages_of_twenty_products():
     assert sorted(render_pages(1)) == ["page-1.html", "page-2.html"]
     assert len(snapshots(1)) == 40
