@@ -78,3 +78,9 @@ def test_to_cents_reads_each_format(text, cents):
 def test_to_cents_refuses_ambiguous_text(text):
     with pytest.raises(ValueError):
         to_cents(text)
+
+
+def test_card_without_price_is_a_value_error():
+    html = '<article class="product_pod"><h3><a href="a/b/c" title="x">x</a></h3></article>'
+    with pytest.raises(ValueError, match="unexpected page layout"):
+        parse_listing(html, PAGE_URL)

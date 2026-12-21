@@ -211,3 +211,10 @@ def test_telegram_without_credentials_stops_before_scraping(tmp_path, capsys, mo
     assert code == 2
     assert fetcher.requested == []
     assert "--telegram needs TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID" in capsys.readouterr().err
+
+
+def test_unexpected_layout_marks_the_run_failed(tmp_path):
+    db = tmp_path / "test.db"
+    broken = '<article class="product_pod"></article>'
+    result = run_scrape(FakeFetcher({PAGE_1: broken}), str(db), PAGE_1, max_pages=1)
+    assert (result.status, result.errors) == ("failed", 1)

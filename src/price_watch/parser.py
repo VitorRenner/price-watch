@@ -32,14 +32,20 @@ def parse_listing(html: str, page_url: str) -> tuple[list[Product], str | None]:
 
     for card in doc.select("article.product_pod"):
         link = card.select_one("h3 a")
-        href = link["href"]
-        price_text = card.select_one("p.price_color").get_text(strip=True)
-        availability = card.select_one("p.availability").get_text(strip=True)
+        price = card.select_one("p.price_color")
+        stock = card.select_one("p.availability")
+        if link is None or price is None or stock is None:
+            raise ValueError(f"unexpected page layout: incomplete product card on {page_url}")
+        href, title = link.get("href"), link.get("title")
+        if not href or not title or "/" not in href:
+            raise ValueError(f"unexpected page layout: bad product link on {page_url}")
+        price_text = price.get_text(strip=True)
+        availability = stock.get_text(strip=True)
 
         products.append(
             Product(
                 id=href.split("/")[-2],
-                title=link["title"],
+                title=title,
                 url=urljoin(page_url, href),
                 price_cents=to_cents(price_text),
                 in_stock="In stock" in availability,
