@@ -1,5 +1,6 @@
 import argparse
 import os
+import sqlite3
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -179,14 +180,16 @@ def export_results(db_path: str, out_dir: str, currency: str = "GBP") -> int:
     """Write the Excel and CSV files from what is already in the database."""
     paths = []
     if Path(db_path).exists():  # connect() would create an empty database
-        conn = connect(db_path)
+        conn = None
         try:
+            conn = connect(db_path)
             paths = export_files(conn, Path(out_dir), currency)
-        except OSError as exc:  # file open elsewhere, no permission, path is a file...
+        except (OSError, sqlite3.Error) as exc:  # no permission, not a database...
             print(f"error: export failed: {exc}", file=sys.stderr)
             return 1
         finally:
-            conn.close()
+            if conn:
+                conn.close()
     if not paths:
         print("no ok run yet, nothing to export")
     for path in paths:

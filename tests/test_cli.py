@@ -236,3 +236,8 @@ def test_unknown_currency_stops_before_scraping(tmp_path, capsys, monkeypatch):
     assert main(["scrape", "--db", str(tmp_path / "test.db")], fetcher=fetcher) == 2
     assert fetcher.requested == []
     assert "PRICEWATCH_CURRENCY" in capsys.readouterr().err
+
+
+def test_empty_currency_means_the_default(tmp_path, monkeypatch):
+    monkeypatch.setenv("PRICEWATCH_CURRENCY", "")
+    assert main(["diff", "--db", str(tmp_path / "missing.db")]) == 0

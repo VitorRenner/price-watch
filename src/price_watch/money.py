@@ -7,7 +7,7 @@ SYMBOLS = {"GBP": "£", "BRL": "R$", "USD": "US$", "EUR": "€"}
 
 def current_currency() -> str:
     """Read PRICEWATCH_CURRENCY (default GBP)."""
-    currency = os.getenv("PRICEWATCH_CURRENCY", "GBP").upper()
+    currency = (os.getenv("PRICEWATCH_CURRENCY") or "GBP").strip().upper()
     if currency not in SYMBOLS:
         raise ValueError(f"PRICEWATCH_CURRENCY must be one of {', '.join(SYMBOLS)}: {currency!r}")
     return currency
