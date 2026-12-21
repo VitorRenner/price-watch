@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Protocol
 
 from price_watch.diff import compare, format_price
+from price_watch.export import export_files
 from price_watch.fetcher import Fetcher, FetchError
 from price_watch.money import current_currency
 from price_watch.parser import parse_listing
@@ -174,6 +175,25 @@ def notify_telegram(db_path: str, send=send_message, currency: str = "GBP") -> N
         print(f"error: telegram alert failed: {exc}", file=sys.stderr)
 
 
+def export_results(db_path: str, out_dir: str, currency: str = "GBP") -> int:
+    """Write the Excel and CSV files from what is already in the database."""
+    paths = []
+    if Path(db_path).exists():  # connect() would create an empty database
+        conn = connect(db_path)
+        try:
+            paths = export_files(conn, Path(out_dir), currency)
+        except OSError as exc:  # file open elsewhere, no permission, path is a file...
+            print(f"error: export failed: {exc}", file=sys.stderr)
+            return 1
+        finally:
+            conn.close()
+    if not paths:
+        print("no ok run yet, nothing to export")
+    for path in paths:
+        print(f"written: {path}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="price-watch", description="Track catalog prices.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -192,6 +212,10 @@ def build_parser() -> argparse.ArgumentParser:
     diff = commands.add_parser("diff", help="show what changed since the previous ok run")
     diff.add_argument("--run", type=int, default=None, help="run id (default: latest run)")
     diff.add_argument("--db", default=os.getenv("PRICEWATCH_DB_PATH", DEFAULT_DB_PATH))
+
+    export = commands.add_parser("export", help="write the results to Excel and CSV files")
+    export.add_argument("--db", default=os.getenv("PRICEWATCH_DB_PATH", DEFAULT_DB_PATH))
+    export.add_argument("--out", default="export", help="output folder (default: export)")
     return parser
 
 
@@ -207,6 +231,8 @@ def main(
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    if args.command == "export":
+        return export_results(args.db, args.out, currency)
     if args.command == "diff":
         return show_diff(args.db, args.run, currency)
 
