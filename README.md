@@ -60,7 +60,7 @@ The [daily workflow](.github/workflows/daily.yml) runs at 09:17 UTC and can also
 1. restores the price history from the [`data` branch](https://github.com/VitorRenner/price-watch/tree/data);
 2. generates the store for the current day and scrapes it;
 3. writes the changes to the run summary;
-4. updates the Google Sheet, when the two secrets below are set;
+4. updates the Google Sheet, when `PRICEWATCH_SHEET_ID` is set, logging in without a key;
 5. sends a Telegram alert, when the two Telegram secrets are set;
 6. saves the history back to the `data` branch.
 
@@ -68,7 +68,7 @@ The [daily workflow](.github/workflows/daily.yml) runs at 09:17 UTC and can also
 
 1. In Google Cloud, enable the **Google Sheets API**, create a **service account** and download its JSON key.
 2. Create a spreadsheet and share it, as **Editor**, with the `client_email` found in the key.
-3. Set the two variables:
+3. Set the two variables (the key is only needed on your machine):
 
 | Variable | Value |
 |---|---|
@@ -81,7 +81,7 @@ On your machine, copy `.env.example` to `.env`, fill it in and run:
 uv run --env-file .env price-watch scrape --sheet
 ```
 
-On GitHub, add both as repository secrets (Settings → Secrets and variables → Actions).
+On GitHub, only `PRICEWATCH_SHEET_ID` is a repository secret (Settings → Secrets and variables → Actions). The daily workflow logs in with [Workload Identity Federation](https://github.com/google-github-actions/auth#workload-identity-federation-through-a-service-account), so no key is stored: Google trusts this repository's `master` branch. In a fork, replace the two values in the "Log in to Google" step with your own.
 
 The sheet gets two tabs: **Products** (the latest run) and **Changes** (the full history, newest first).
 

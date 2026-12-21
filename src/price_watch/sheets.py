@@ -4,6 +4,7 @@ import json
 import sqlite3
 from itertools import pairwise
 
+import google.auth
 import gspread
 from gspread.exceptions import WorksheetNotFound
 
@@ -13,11 +14,20 @@ from price_watch.storage import ok_runs, products_for_run, snapshots_for_run
 
 PRODUCTS_HEADER = ["title", "price_gbp", "in_stock", "url", "last_checked_utc"]
 CHANGES_HEADER = ["detected_at_utc", "change", "title", "old_price_gbp", "new_price_gbp"]
+SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 
 
 def open_spreadsheet(credentials_json: str, sheet_id: str) -> gspread.Spreadsheet:
-    """Log in with a service account (JSON content, not a file path) and open the sheet."""
-    client = gspread.service_account_from_dict(json.loads(credentials_json))
+    """Log in and open the sheet.
+
+    With a service account key (JSON content, not a file path), use it. Without one, use
+    Google's default credentials: that is what keyless login on GitHub Actions provides.
+    """
+    if credentials_json:
+        client = gspread.service_account_from_dict(json.loads(credentials_json))
+    else:
+        credentials, _ = google.auth.default(scopes=SCOPES)
+        client = gspread.authorize(credentials)
     client.set_timeout(30)  # the default waits forever
     return client.open_by_key(sheet_id)
 

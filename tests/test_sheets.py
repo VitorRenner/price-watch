@@ -1,3 +1,4 @@
+import google.auth
 import gspread
 import pytest
 from gspread.exceptions import WorksheetNotFound
@@ -118,3 +119,33 @@ def test_google_requests_have_a_timeout(monkeypatch):
 
     monkeypatch.setattr(gspread, "service_account_from_dict", lambda info: FakeClient())
     assert open_spreadsheet("{}", "sheet-id") == ("sheet-id", 30)
+
+
+def test_without_a_key_the_default_google_credentials_are_used(monkeypatch):
+    """This is how GitHub Actions logs in: there is no key to pass around."""
+    seen = {}
+
+    class FakeClient:
+        def set_timeout(self, timeout):
+            seen["timeout"] = timeout
+
+        def open_by_key(self, key):
+            return key
+
+    def fake_default(scopes):
+        seen["scopes"] = scopes
+        return "credentials", "project"
+
+    def fake_authorize(credentials):
+        seen["credentials"] = credentials
+        return FakeClient()
+
+    monkeypatch.setattr(google.auth, "default", fake_default)
+    monkeypatch.setattr(gspread, "authorize", fake_authorize)
+
+    assert open_spreadsheet("", "sheet-id") == "sheet-id"
+    assert seen == {
+        "scopes": ["https://www.googleapis.com/auth/spreadsheets"],
+        "credentials": "credentials",
+        "timeout": 30,
+    }

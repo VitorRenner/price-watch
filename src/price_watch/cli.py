@@ -25,7 +25,6 @@ from price_watch.telegram import build_message, send_message
 
 DEFAULT_START_URL = "https://books.toscrape.com/catalogue/page-1.html"
 DEFAULT_DB_PATH = "data/price_watch.db"
-SHEET_VARIABLES = ("GOOGLE_SERVICE_ACCOUNT_JSON", "PRICEWATCH_SHEET_ID")
 TELEGRAM_VARIABLES = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
 
 
@@ -128,7 +127,9 @@ def publish_to_sheet(db_path: str, spreadsheet=None) -> None:
     conn = connect(db_path)
     try:
         if spreadsheet is None:
-            spreadsheet = open_spreadsheet(*(os.environ[name] for name in SHEET_VARIABLES))
+            spreadsheet = open_spreadsheet(
+                os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON", ""), os.environ["PRICEWATCH_SHEET_ID"]
+            )
         sync(spreadsheet, conn)
         print("sheet updated")
     except PermissionError:  # HTTP 403 from Google, raised without a message
@@ -205,11 +206,9 @@ def main(
     if args.pages < 1:
         print("error: --pages must be at least 1", file=sys.stderr)
         return 2
-    if args.sheet and spreadsheet is None:
-        missing = [name for name in SHEET_VARIABLES if not os.getenv(name)]
-        if missing:
-            print(f"error: --sheet needs {', '.join(missing)}", file=sys.stderr)
-            return 2
+    if args.sheet and spreadsheet is None and not os.getenv("PRICEWATCH_SHEET_ID"):
+        print("error: --sheet needs PRICEWATCH_SHEET_ID", file=sys.stderr)
+        return 2
     if args.telegram:
         missing = [name for name in TELEGRAM_VARIABLES if not os.getenv(name)]
         if missing:
