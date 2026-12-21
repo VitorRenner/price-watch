@@ -211,3 +211,28 @@ def test_telegram_without_credentials_stops_before_scraping(tmp_path, capsys, mo
     assert code == 2
     assert fetcher.requested == []
     assert "--telegram needs TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID" in capsys.readouterr().err
+
+
+def test_unexpected_layout_marks_the_run_failed(tmp_path):
+    db = tmp_path / "test.db"
+    broken = '<article class="product_pod"></article>'
+    result = run_scrape(FakeFetcher({PAGE_1: broken}), str(db), PAGE_1, max_pages=1)
+    assert (result.status, result.errors) == ("failed", 1)
+
+
+def test_currency_is_case_insensitive_in_the_report(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("PRICEWATCH_CURRENCY", "brl")
+    db = str(tmp_path / "test.db")
+    cheaper = PAGE_1_HTML.replace("£51.77", "£45.00", 1)
+    for page in (PAGE_1_HTML, cheaper):
+        main(["scrape", "--pages", "1", "--db", db], fetcher=FakeFetcher({PAGE_1: page}))
+    main(["diff", "--db", db])
+    assert "R$51.77 -> R$45.00" in capsys.readouterr().out
+
+
+def test_unknown_currency_stops_before_scraping(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("PRICEWATCH_CURRENCY", "XYZ")
+    fetcher = FakeFetcher(ONE_PAGE)
+    assert main(["scrape", "--db", str(tmp_path / "test.db")], fetcher=fetcher) == 2
+    assert fetcher.requested == []
+    assert "PRICEWATCH_CURRENCY" in capsys.readouterr().err

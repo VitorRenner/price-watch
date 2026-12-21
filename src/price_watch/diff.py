@@ -1,12 +1,13 @@
 from price_watch.models import Change, ChangeKind, Snapshot
+from price_watch.money import SYMBOLS
 
 # Report order follows the enum: new, removed, price_up, price_down, back_in_stock, out_of_stock.
 KIND_ORDER = {kind: position for position, kind in enumerate(ChangeKind)}
 
 
-def format_price(cents: int | None) -> str:
+def format_price(cents: int | None, currency: str = "GBP") -> str:
     """5177 -> "£51.77"; None -> "-"."""
-    return "-" if cents is None else f"£{cents // 100}.{cents % 100:02d}"
+    return "-" if cents is None else f"{SYMBOLS[currency]}{cents // 100}.{cents % 100:02d}"
 
 
 def compare(

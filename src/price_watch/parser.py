@@ -1,21 +1,28 @@
-from decimal import Decimal, InvalidOperation
+import re
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
 from price_watch.models import Product
 
+# Um número: inteiro, com ou sem separador de milhar, e até 2 casas decimais.
+NUMBER = re.compile(
+    r"(?P<int>[1-9]\d{0,2}(?:(?P<sep>[.,])\d{3})(?:(?P=sep)\d{3})*|\d+)"
+    r"(?:(?!(?P=sep))[.,](?P<dec>\d{1,2}))?"
+)
+
 
 def to_cents(text: str) -> int:
-    """Convert a price string like "£51.77" to integer cents (5177)."""
-    cleaned = "".join(c for c in text if c.isdigit() or c == ".")
-    if not cleaned:
+    """Convert a price string like "£51.77" or "R$ 1.234,56" to integer cents."""
+    found = re.findall(r"\d[\d.,]*", text)
+    match = NUMBER.fullmatch(found[0]) if len(found) == 1 else None
+    if match is None:
         raise ValueError(f"invalid price: {text!r}")
-    try:
-        value = Decimal(cleaned)
-    except InvalidOperation as exc:
-        raise ValueError(f"invalid price: {text!r}") from exc
-    return int(value * 100)
+    units = int(match["int"].replace(".", "").replace(",", ""))
+    cents = int((match["dec"] or "").ljust(2, "0"))
+    return units * 100 + cents
+    
+    
 
 
 def parse_listing(html: str, page_url: str) -> tuple[list[Product], str | None]:
@@ -25,14 +32,20 @@ def parse_listing(html: str, page_url: str) -> tuple[list[Product], str | None]:
 
     for card in doc.select("article.product_pod"):
         link = card.select_one("h3 a")
-        href = link["href"]
-        price_text = card.select_one("p.price_color").get_text(strip=True)
-        availability = card.select_one("p.availability").get_text(strip=True)
+        price = card.select_one("p.price_color")
+        stock = card.select_one("p.availability")
+        if link is None or price is None or stock is None:
+            raise ValueError(f"unexpected page layout: incomplete product card on {page_url}")
+        href, title = link.get("href"), link.get("title")
+        if not href or not title or "/" not in href:
+            raise ValueError(f"unexpected page layout: bad product link on {page_url}")
+        price_text = price.get_text(strip=True)
+        availability = stock.get_text(strip=True)
 
         products.append(
             Product(
                 id=href.split("/")[-2],
-                title=link["title"],
+                title=title,
                 url=urljoin(page_url, href),
                 price_cents=to_cents(price_text),
                 in_stock="In stock" in availability,

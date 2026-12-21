@@ -52,3 +52,35 @@ def test_to_cents_converts_pounds():
 def test_to_cents_invalid_raises():
     with pytest.raises(ValueError):
         to_cents("abc")
+
+
+
+
+@pytest.mark.parametrize(
+    ("text", "cents"),
+    [
+        ("R$ 59,90", 5990),
+        ("R$ 1.234,56", 123456),
+        ("US$ 1,299.00", 129900),
+        ("$1,234,567.8", 123456780),
+        ("€ 12,50", 1250),
+        ("R$ 1.234", 123400),
+        ("£7", 700),
+    ],
+)
+def test_to_cents_reads_each_format(text, cents):
+    assert to_cents(text) == cents
+
+
+@pytest.mark.parametrize(
+    "text", ["", "10x R$ 5,90", "£10 £8", "1.23.45", "0.999", "51.7700", "1,234,56"]
+)
+def test_to_cents_refuses_ambiguous_text(text):
+    with pytest.raises(ValueError):
+        to_cents(text)
+
+
+def test_card_without_price_is_a_value_error():
+    html = '<article class="product_pod"><h3><a href="a/b/c" title="x">x</a></h3></article>'
+    with pytest.raises(ValueError, match="unexpected page layout"):
+        parse_listing(html, PAGE_URL)

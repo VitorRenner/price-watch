@@ -12,8 +12,6 @@ from price_watch.diff import compare
 from price_watch.models import Product
 from price_watch.storage import ok_runs, products_for_run, snapshots_for_run
 
-PRODUCTS_HEADER = ["title", "price_gbp", "in_stock", "url", "last_checked_utc"]
-CHANGES_HEADER = ["detected_at_utc", "change", "title", "old_price_gbp", "new_price_gbp"]
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 
 
@@ -32,13 +30,22 @@ def open_spreadsheet(credentials_json: str, sheet_id: str) -> gspread.Spreadshee
     return client.open_by_key(sheet_id)
 
 
-def _pounds(cents: int | None) -> float | str:
+def products_header(currency: str) -> list[str]:
+    return ["title", f"price_{currency.lower()}", "in_stock", "url", "last_checked_utc"]
+
+
+def changes_header(currency: str) -> list[str]:
+    code = currency.lower()
+    return ["detected_at_utc", "change", "title", f"old_price_{code}", f"new_price_{code}"]
+
+
+def _amount(cents: int | None) -> float | str:
     """A number, so the column can be sorted; empty cell when there is no price."""
     return "" if cents is None else cents / 100
 
 
 def product_rows(products: list[Product], checked_at: str) -> list[list]:
-    return [[p.title, _pounds(p.price_cents), p.in_stock, p.url, checked_at] for p in products]
+    return [[p.title, _amount(p.price_cents), p.in_stock, p.url, checked_at] for p in products]
 
 
 def change_rows(conn: sqlite3.Connection) -> list[list]:
@@ -57,8 +64,8 @@ def change_rows(conn: sqlite3.Connection) -> list[list]:
                 finished_at,
                 str(c.kind),
                 c.title,
-                _pounds(c.old_price_cents),
-                _pounds(c.new_price_cents),
+                _amount(c.old_price_cents),
+                _amount(c.new_price_cents),
             ]
             for c in changes
         ]
@@ -82,12 +89,14 @@ def write_tab(
     tab.update(values, "A1")
 
 
-def sync(spreadsheet: gspread.Spreadsheet, conn: sqlite3.Connection) -> None:
+def sync(
+    spreadsheet: gspread.Spreadsheet, conn: sqlite3.Connection, currency: str = "GBP"
+) -> None:
     """Write the latest ok run to "Products" and the whole history to "Changes"."""
     runs = ok_runs(conn)
     if not runs:
         return
     run_id, _, finished_at = runs[-1]
     products = products_for_run(conn, run_id)
-    write_tab(spreadsheet, "Products", PRODUCTS_HEADER, product_rows(products, finished_at))
-    write_tab(spreadsheet, "Changes", CHANGES_HEADER, change_rows(conn))
+    write_tab(spreadsheet, "Products", products_header(currency), product_rows(products, finished_at))
+    write_tab(spreadsheet, "Changes", changes_header(currency), change_rows(conn))

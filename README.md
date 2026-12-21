@@ -26,6 +26,7 @@ run #2 vs run #1: 24 change(s)
 - **Stores** every run in SQLite, so the price and stock history is never lost.
 - **Detects changes:** new and removed products, price up or down, out of stock and back in stock.
 - **Publishes** the current catalog and the change history to Google Sheets.
+- **Exports** the same data to Excel and CSV files.
 - **Alerts** you on Telegram when something changes.
 - **Runs every day** on GitHub Actions, with no server to maintain.
 
@@ -99,17 +100,27 @@ uv run --env-file .env price-watch scrape --telegram
 
 The message is sent only when something changed since the previous successful run.
 
+## Export to Excel and CSV
+
+```bash
+uv run price-watch export --db data/demo.db --out export
+```
+
+It writes `price_watch.xlsx` (tabs **Products** and **Changes**), `products.csv` and `changes.csv` from what is already in the database. Product titles are always stored as text, never as formulas. If your Excel expects `;` as the CSV separator (common in Brazil and Europe), open the `.xlsx` file.
+
 ## Configuration
 
 | Command | Flag | Environment variable | Default |
 |---|---|---|---|
 | `scrape` | `--pages` | `PRICEWATCH_MAX_PAGES` | `2` |
-| `scrape`, `diff` | `--db` | `PRICEWATCH_DB_PATH` | `data/price_watch.db` |
+| `scrape`, `diff`, `export` | `--db` | `PRICEWATCH_DB_PATH` | `data/price_watch.db` |
 | `scrape` | `--url` | `PRICEWATCH_START_URL` | `https://books.toscrape.com/catalogue/page-1.html` |
 | `scrape` | `--delay` | `PRICEWATCH_DELAY_SECONDS` | `1.0` |
 | `scrape` | `--sheet` | | off |
 | `scrape` | `--telegram` | | off |
 | `diff` | `--run` | | latest run |
+| `export` | `--out` | | `export` |
+| all | | `PRICEWATCH_CURRENCY` (`GBP`, `BRL`, `USD`, `EUR`) | `GBP` |
 
 Exit codes: `0` ok, `1` the run failed (for example, a page could not be downloaded), `2` invalid arguments.
 
@@ -124,6 +135,7 @@ flowchart LR
     D --> R["terminal report"]
     D --> G["sheets.py<br/>Google Sheets"]
     D --> T["telegram.py<br/>alerts"]
+    D --> E["export.py<br/>Excel and CSV"]
 ```
 
 | Module | Responsibility |
@@ -134,7 +146,9 @@ flowchart LR
 | `diff.py` | Pure function: two runs in, list of changes out |
 | `sheets.py` | Writes the two tabs of the spreadsheet |
 | `telegram.py` | Builds and sends the alert, without ever logging the bot token |
-| `cli.py` | The `scrape` and `diff` commands |
+| `export.py` | Writes the Excel and CSV files |
+| `money.py` | Currency shown in the reports (no exchange conversion) |
+| `cli.py` | The `scrape`, `diff` and `export` commands |
 | `fake_store.py` | Generates the fictional store used in the demo |
 
 ### Data model
@@ -177,7 +191,7 @@ For a real client, the target site's terms of use and data protection laws (LGPD
 
 ## Adapting it to another store
 
-The page layout is read in [`parser.py`](src/price_watch/parser.py), so supporting another site starts with its selectors. Prices are currently read and shown as British pounds: another currency also needs changes to the price parsing in `parser.py`, the report format in `cli.py` and the column names in `sheets.py`. Storage and comparison stay the same as long as each product has an id, a title, a price and a stock status.
+The page layout is read in [`parser.py`](src/price_watch/parser.py), so supporting another site starts with its selectors. Prices in pounds, reais, dollars and euros are already understood; set `PRICEWATCH_CURRENCY` to choose the symbol shown in the reports. Storage and comparison stay the same as long as each product has an id, a title, a price and a stock status.
 
 ## Roadmap
 
@@ -186,6 +200,7 @@ The page layout is read in [`parser.py`](src/price_watch/parser.py), so supporti
 - [x] Export products and changes to Google Sheets
 - [x] Daily schedule on GitHub Actions
 - [x] Telegram alerts when something changes
+- [x] Export to Excel and CSV
 - [ ] Email alerts
 
 ## License
