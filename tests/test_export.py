@@ -57,3 +57,10 @@ def test_export_to_an_unwritable_path_returns_1(tmp_path, capsys):
     blocker.write_text("x")
     assert main(["export", "--db", str(db), "--out", str(blocker)]) == 1
     assert "error: export failed" in capsys.readouterr().err
+
+
+def test_export_of_a_file_that_is_not_a_database_returns_1(tmp_path, capsys):
+    db = tmp_path / "test.db"
+    db.write_text("not a database " * 100)
+    assert main(["export", "--db", str(db), "--out", str(tmp_path / "out")]) == 1
+    assert "error: export failed" in capsys.readouterr().err
