@@ -5,6 +5,8 @@
 
 > Your competitors change prices every week. Price Watch checks their catalog on a schedule, keeps the full price history and tells you only what changed.
 
+**Live demo:** [the Google Sheet](https://docs.google.com/spreadsheets/d/1g8dwKqtV18va46RnCz4kPYEle1jIW-OI5LUBV5UJPBw/edit) updated every day by GitHub Actions (read-only, fictional store).
+
 A small, production-style web scraping pipeline in Python: it downloads a product catalog politely, stores every run in SQLite, compares it with the previous one, publishes the results to Google Sheets and sends the changes to Telegram.
 
 ```
