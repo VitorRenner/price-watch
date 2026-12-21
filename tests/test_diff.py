@@ -1,4 +1,4 @@
-from price_watch.diff import compare
+from price_watch.diff import compare, format_price
 from price_watch.models import Change, ChangeKind, Snapshot
 
 
@@ -79,3 +79,8 @@ def test_different_scope_hides_new_products():
     old = {"a": Snapshot("a", "A", 100, True)}
     new = {**old, "b": Snapshot("b", "B", 100, True)}
     assert compare(old, new, same_scope=False) == []
+
+
+def test_format_price_uses_the_currency_symbol():
+    assert format_price(123456, "BRL") == "R$1234.56"
+    assert format_price(5177) == "£51.77"

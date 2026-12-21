@@ -8,6 +8,7 @@ from typing import Protocol
 
 from price_watch.diff import compare, format_price
 from price_watch.fetcher import Fetcher, FetchError
+from price_watch.money import current_currency
 from price_watch.parser import parse_listing
 from price_watch.sheets import open_spreadsheet, sync
 from price_watch.storage import (
@@ -78,7 +79,7 @@ def run_scrape(fetcher: PageFetcher, db_path: str, start_url: str, max_pages: in
         conn.close()
 
 
-def show_diff(db_path: str, run_id: int | None = None) -> int:
+def show_diff(db_path: str, run_id: int | None = None, currency: str = "GBP") -> int:
     """Print what changed in a run compared with the previous successful run."""
     if not Path(db_path).exists():
         print("no runs yet, nothing to compare")
@@ -116,13 +117,14 @@ def show_diff(db_path: str, run_id: int | None = None) -> int:
     for change in changes:
         print(
             f"{change.kind:<14} {change.title}  "
-            f"{format_price(change.old_price_cents)} -> {format_price(change.new_price_cents)}"
+            f"{format_price(change.old_price_cents, currency)} -> "
+            f"{format_price(change.new_price_cents, currency)}"
         )
     print(f"run #{run_id} vs run #{previous_id}: {len(changes)} change(s)")
     return 0
 
 
-def publish_to_sheet(db_path: str, spreadsheet=None) -> None:
+def publish_to_sheet(db_path: str, spreadsheet=None, currency: str = "GBP") -> None:
     """Sync the sheet. A failure is reported but does not fail the run: data is in the DB."""
     conn = connect(db_path)
     try:
@@ -130,7 +132,7 @@ def publish_to_sheet(db_path: str, spreadsheet=None) -> None:
             spreadsheet = open_spreadsheet(
                 os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON", ""), os.environ["PRICEWATCH_SHEET_ID"]
             )
-        sync(spreadsheet, conn)
+        sync(spreadsheet, conn, currency)
         print("sheet updated")
     except PermissionError:  # HTTP 403 from Google, raised without a message
         print(
@@ -144,7 +146,7 @@ def publish_to_sheet(db_path: str, spreadsheet=None) -> None:
         conn.close()
 
 
-def notify_telegram(db_path: str, send=send_message) -> None:
+def notify_telegram(db_path: str, send=send_message, currency: str = "GBP") -> None:
     """Send what changed in the latest ok run. Like the sheet, a failure does not fail the run."""
     conn = connect(db_path)
     try:
@@ -166,7 +168,7 @@ def notify_telegram(db_path: str, send=send_message) -> None:
         return
     try:
         token, chat_id = (os.environ[name] for name in TELEGRAM_VARIABLES)
-        send(token, chat_id, build_message(changes))
+        send(token, chat_id, build_message(changes, currency))
         print("telegram alert sent")
     except Exception as exc:  # noqa: BLE001 - network, wrong token or chat id...
         print(f"error: telegram alert failed: {exc}", file=sys.stderr)
@@ -200,8 +202,13 @@ def main(
     send=send_message,
 ) -> int:
     args = build_parser().parse_args(argv)
+    try:
+        currency = current_currency()
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     if args.command == "diff":
-        return show_diff(args.db, args.run)
+        return show_diff(args.db, args.run, currency)
 
     if args.pages < 1:
         print("error: --pages must be at least 1", file=sys.stderr)
@@ -224,9 +231,9 @@ def main(
         f"run #{result.run_id} ({result.status})"
     )
     if args.sheet and result.status == "ok":
-        publish_to_sheet(args.db, spreadsheet)
+        publish_to_sheet(args.db, spreadsheet, currency)
     if args.telegram and result.status == "ok":
-        notify_telegram(args.db, send)
+        notify_telegram(args.db, send, currency)
     return 0 if result.status == "ok" else 1
 
 

@@ -5,10 +5,10 @@ from gspread.exceptions import WorksheetNotFound
 
 from price_watch.models import Product
 from price_watch.sheets import (
-    CHANGES_HEADER,
-    PRODUCTS_HEADER,
+    changes_header,
     open_spreadsheet,
     product_rows,
+    products_header,
     sync,
 )
 from price_watch.storage import connect, finish_run, save_products, start_run
@@ -74,10 +74,10 @@ def test_first_run_has_products_and_no_changes(conn):
     spreadsheet = FakeSpreadsheet()
     sync(spreadsheet, conn)  # both tabs are missing, so they are created
     assert spreadsheet.tabs["Products"].values == [
-        PRODUCTS_HEADER,
+        products_header("GBP"),
         ["Book One", 51.77, True, "https://example.com/book-1", T1],
     ]
-    assert spreadsheet.tabs["Changes"].values == [CHANGES_HEADER]
+    assert spreadsheet.tabs["Changes"].values == [changes_header("GBP")]
 
 
 def test_changes_are_listed_newest_first_without_duplicates(conn):
@@ -88,7 +88,7 @@ def test_changes_are_listed_newest_first_without_duplicates(conn):
     sync(spreadsheet, conn)
     sync(spreadsheet, conn)  # running again must not add rows
     assert spreadsheet.tabs["Changes"].values == [
-        CHANGES_HEADER,
+        changes_header("GBP"),
         [T3, "price_up", "Book One", 45.0, 48.0],
         [T2, "price_down", "Book One", 51.77, 45.0],
     ]
@@ -149,3 +149,8 @@ def test_without_a_key_the_default_google_credentials_are_used(monkeypatch):
         "credentials": "credentials",
         "timeout": 30,
     }
+
+
+def test_headers_name_the_currency():
+    assert products_header("BRL")[1] == "price_brl"
+    assert changes_header("BRL")[3:] == ["old_price_brl", "new_price_brl"]
