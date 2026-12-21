@@ -150,7 +150,7 @@ def test_sheet_without_credentials_stops_before_scraping(tmp_path, capsys, monke
     assert main(["scrape", "--sheet", "--db", str(tmp_path / "test.db")], fetcher=fetcher) == 2
     assert fetcher.requested == []
     err = capsys.readouterr().err
-    assert "GOOGLE_SERVICE_ACCOUNT_JSON" in err and "PRICEWATCH_SHEET_ID" in err
+    assert "--sheet needs PRICEWATCH_SHEET_ID" in err
 
 
 def test_run_without_products_fails_and_keeps_the_sheet(tmp_path, capsys):

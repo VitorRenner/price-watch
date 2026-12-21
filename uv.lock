@@ -467,6 +467,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
+    { name = "google-auth" },
     { name = "gspread" },
     { name = "httpx" },
 ]
@@ -480,6 +481,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.15.0" },
+    { name = "google-auth", specifier = ">=2.63.7" },
     { name = "gspread", specifier = ">=6.2.1" },
     { name = "httpx", specifier = ">=0.29.0" },
 ]
