@@ -56,10 +56,10 @@ def test_main_rejects_day_zero(tmp_path, capsys):
     assert "--day must be at least 1" in capsys.readouterr().err
 
 
-def test_products_are_unique_and_prices_are_in_reais():
+def test_products_are_unique_and_prices_are_in_dollars():
     assert len({title for title, _ in CATALOG}) == len(CATALOG)
-    assert "R$ " in render_pages(1)["page-1.html"]
-    assert "£" not in render_pages(1)["page-1.html"]
+    assert "$" in render_pages(1)["page-1.html"]
+    assert "R$" not in render_pages(1)["page-1.html"]
 
 
 def test_prices_do_not_all_move_by_the_same_percentage():
@@ -76,7 +76,7 @@ def test_backfill_stores_one_ok_run_per_past_day(tmp_path):
     backfill(str(db), day=60, days=29, today=date(2026, 12, 22))
 
     conn = connect(db)
-    data = build_site_data(conn, "BRL")
+    data = build_site_data(conn, "USD")
     assert len(data["days"]) == 29
     assert (data["days"][0]["date"], data["days"][-1]["date"]) == ("2026-11-23", "2026-12-21")
     last = {p["id"]: p["hist"][-1] for p in data["products"]}

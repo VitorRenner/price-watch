@@ -3,19 +3,21 @@
 [![CI](https://github.com/VitorRenner/price-watch/actions/workflows/ci.yml/badge.svg)](https://github.com/VitorRenner/price-watch/actions/workflows/ci.yml)
 [![Daily run](https://github.com/VitorRenner/price-watch/actions/workflows/daily.yml/badge.svg)](https://github.com/VitorRenner/price-watch/actions/workflows/daily.yml)
 
-> Your competitors change prices every week. Price Watch checks their catalog on a schedule, keeps the full price history and tells you only what changed.
+> Your suppliers change prices and run out of stock without telling you. Price Watch checks their catalog on a schedule, keeps the full history and tells you only what changed, before you reorder.
+>
+> Built for wholesalers, distributors and stock managers. The dashboard is branded **PriceFarol**.
 
-**Live demo:** [the dashboard](https://vitorrenner.github.io/price-watch/) and [the Google Sheet](https://docs.google.com/spreadsheets/d/1g8dwKqtV18va46RnCz4kPYEle1jIW-OI5LUBV5UJPBw/edit) updated every day by GitHub Actions (read-only). The store, products and prices are fictional.
+**Live demo:** [the dashboard](https://vitorrenner.github.io/price-watch/) and [the Google Sheet](https://docs.google.com/spreadsheets/d/1g8dwKqtV18va46RnCz4kPYEle1jIW-OI5LUBV5UJPBw/edit) updated every day by GitHub Actions (read-only). The supplier, products and prices are fictional.
 
 A small, production-style web scraping pipeline in Python: it downloads a product catalog politely, stores every run in SQLite, compares it with the previous one, publishes the results to Google Sheets and sends the changes to Telegram.
 
 ```
-new            Areia Higiênica 12 kg  - -> R$71.90
-removed        Areia Higiênica 4 kg  R$27.90 -> -
-price_up       Coleira Ajustável G  R$37.90 -> R$40.90
-price_down     Shampoo Neutro 500 ml  R$32.90 -> R$28.90
-back_in_stock  Petisco Natural 100 g  R$23.90 -> R$23.90
-out_of_stock   Portão de Segurança 70 cm  R$117.90 -> R$117.90
+new            Stretch Wrap 8 rolls  - -> US$153.90
+removed        Stretch Wrap 1 roll  US$24.90 -> -
+price_up       LED Tube Lights 10 pack  US$69.90 -> US$75.90
+price_down     Paper Towels 12 rolls  US$49.90 -> US$43.90
+back_in_stock  Pallet Labels 1000 count  US$40.90 -> US$40.90
+out_of_stock   Hand Trucks Standard  US$86.90 -> US$86.90
 ...
 run #30 vs run #29: 12 change(s)
 ```
@@ -34,10 +36,10 @@ run #30 vs run #29: 12 change(s)
 
 Requires [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
 
-Real catalogs change slowly and scraping practice sites never change, so the project ships with a **fictional pet shop** (prices in reais) whose prices and stock are different every day.
+Real catalogs change slowly and scraping practice sites never change, so the project ships with a **fictional wholesale supplier** (prices in dollars) whose prices and stock are different every day.
 
 ```bash
-export PRICEWATCH_CURRENCY=BRL
+export PRICEWATCH_CURRENCY=USD
 git clone https://github.com/VitorRenner/price-watch.git
 cd price-watch
 uv sync
@@ -62,7 +64,7 @@ To scrape a public site instead, run `uv run price-watch scrape`: it reads two p
 The [daily workflow](.github/workflows/daily.yml) runs at 09:17 UTC and can also be started by hand from the Actions tab. It:
 
 1. restores the price history from the [`data` branch](https://github.com/VitorRenner/price-watch/tree/data) (on the first run, it simulates the previous 29 days so the demo does not open empty);
-2. generates the store for the current day and scrapes it;
+2. generates the supplier catalog for the current day and scrapes it;
 3. writes the changes to the run summary;
 4. updates the Google Sheet, when `PRICEWATCH_SHEET_ID` is set, logging in without a key;
 5. sends a Telegram alert, when the two Telegram secrets are set;
@@ -116,7 +118,7 @@ uv run price-watch site --db data/demo.db --out site   # writes site/data.js
 open site/index.html
 ```
 
-[`site/index.html`](site/index.html) is a static page that reads only `data.js` (prices and stock per day). The daily workflow builds it and publishes it to GitHub Pages (Settings, Pages, Source: GitHub Actions). It is built for a small online seller who wants to know **what changed since the last visit** before looking at anything else: a digest with price drops, rises and stock changes, a watchlist, and the full history of each product. The notice and contact button at the top belong to the demo: set `CONTACT` to `""` in `site/index.html` to hide them. The client owns the code, the data and the page, with no monthly SaaS fee and no login.
+[`site/index.html`](site/index.html) is a static page that reads only `data.js` (prices and stock per day). The daily workflow builds it and publishes it to GitHub Pages (Settings, Pages, Source: GitHub Actions). It is built for whoever buys and restocks in a wholesale or distribution business and wants to know **what changed since the last visit** before looking at anything else: a digest with price drops, rises and stock changes, a watchlist, and the full history of each product. The notice and contact button at the top belong to the demo: set `CONTACT` to `""` in `site/index.html` to hide them. The client owns the code, the data and the page, with no monthly SaaS fee and no login.
 
 **Privacy by design (LGPD/GDPR).** The page has no cookies, no analytics, no web fonts or scripts from third parties, so visiting it sends nothing to anyone. The data file holds product titles, prices and stock, and nothing about people. Stars and the last visit are kept in the visitor's own browser (`localStorage`) and never leave it.
 
@@ -161,7 +163,7 @@ flowchart LR
 | `export.py` | Writes the Excel and CSV files |
 | `money.py` | Currency shown in the reports (no exchange conversion) |
 | `cli.py` | The `scrape`, `diff` and `export` commands |
-| `fake_store.py` | Generates the fictional store used in the demo |
+| `fake_store.py` | Generates the fictional supplier used in the demo |
 
 ### Data model
 
@@ -193,7 +195,7 @@ The tests need no internet connection.
 
 ## Compliance notes
 
-- Scrapes only a fictional store and a public sandbox site, with **no personal data**.
+- Scrapes only a fictional supplier and a public sandbox site, with **no personal data**.
 - Reads and respects `robots.txt`. If the rules can't be read (server error), it does not scrape.
 - Waits between requests (1 second by default) and identifies itself with a User-Agent that links to this repository.
 - Does not bypass logins, CAPTCHAs or anti-bot protection.
@@ -201,7 +203,7 @@ The tests need no internet connection.
 
 For a real client, the target site's terms of use and data protection laws (LGPD in Brazil, GDPR in Europe) are checked before any scraping starts.
 
-## Adapting it to another store
+## Adapting it to a real supplier
 
 The page layout is read in [`parser.py`](src/price_watch/parser.py), so supporting another site starts with its selectors. Prices in pounds, reais, dollars and euros are already understood; set `PRICEWATCH_CURRENCY` to choose the symbol shown in the reports. Storage and comparison stay the same as long as each product has an id, a title, a price and a stock status.
 
