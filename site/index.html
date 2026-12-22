@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Price Watch painel</title>
+<meta name="claude:search" content="A dashboard for tracking competitor prices and stock in a store catalogue. It opens on what changed since the visitor's last visit, then shows a price index, daily change counts, the biggest moves and a searchable catalogue with a price history for each product. Interface in English or Portuguese, light or dark. Similar to a price tracker or a market monitor.">
+<script src="data.js"></script>
+<style>
+:root{
+  /* layout idea: a price-tag deck on a cool paper desk; one ultramarine brand colour, three status colours */
+  --bg:#EDF0F5; --surface:#FFFFFF; --ink:#0D1B2E; --muted:#56667B; --line:#D9E0EA; --soft:#F4F6FA;
+  --brand:#2B3FF0; --on-brand:#FFFFFF;
+  --drop:#0B7A5A; --rise:#B4400E; --stock:#6A4CE2;
+  --drop-bg:#E3F4EE; --rise-bg:#FBEAE0; --stock-bg:#ECE8FB;
+  --shadow:0 1px 0 rgba(13,27,46,.04),0 8px 24px -12px rgba(13,27,46,.18);
+  --display:"Bricolage Grotesque",system-ui,sans-serif; --body:"Instrument Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0A1120; --surface:#111A2D; --ink:#E8EEF8; --muted:#98A7BD; --line:#22304A; --soft:#0E1627;
+    --brand:#8493FF; --on-brand:#0A1120; --drop:#3DD6A2; --rise:#FF9A62; --stock:#A99BFF;
+    --drop-bg:#0F2B27; --rise-bg:#33201A; --stock-bg:#1E1B3A; --shadow:0 8px 24px -12px rgba(0,0,0,.6); color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0A1120; --surface:#111A2D; --ink:#E8EEF8; --muted:#98A7BD; --line:#22304A; --soft:#0E1627;
+  --brand:#8493FF; --on-brand:#0A1120; --drop:#3DD6A2; --rise:#FF9A62; --stock:#A99BFF;
+  --drop-bg:#0F2B27; --rise-bg:#33201A; --stock-bg:#1E1B3A; --shadow:0 8px 24px -12px rgba(0,0,0,.6); color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--body);-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:6px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 20px 56px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* top bar */
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:18px 0}
+.brand{display:flex;align-items:center;gap:12px}
+.mark{width:38px;height:38px;border-radius:10px;background:var(--brand);color:var(--on-brand);display:grid;place-items:center}
+.brand h1{font-size:22px;font-weight:800}
+.brand small{display:block;color:var(--muted);font-size:13px;margin-top:-2px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--drop)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;background:var(--surface);padding:2px}
+.seg button{border:0;background:none;padding:5px 12px;border-radius:999px;font-size:13px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.icon-btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;width:34px;height:34px;display:grid;place-items:center}
+
+/* cards */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}
+.sec{margin-top:22px}
+.sec-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;margin:0 0 12px}
+.sec-head h2{font-size:20px;font-weight:700}
+.sec-head p{margin:0;color:var(--muted);font-size:13px}
+
+/* digest */
+.digest{padding:22px;display:grid;gap:20px}
+.digest h2{font-size:clamp(26px,4.4vw,40px);font-weight:800;line-height:1.05}
+.digest .lead{margin:8px 0 0;color:var(--muted);max-width:60ch}
+.tags{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.tag{position:relative;border-radius:14px;padding:16px 14px 12px 14px;border:1.5px dashed currentColor;min-height:104px;display:flex;flex-direction:column;justify-content:flex-end}
+.tag::before{content:"";position:absolute;top:10px;right:12px;width:10px;height:10px;border-radius:50%;background:var(--surface);border:1.5px solid currentColor}
+.tag .big{font:800 44px/1 var(--display);font-variant-numeric:tabular-nums}
+.tag .lab{font-size:13px;font-weight:600;margin-top:4px;display:flex;gap:6px;align-items:center}
+.tag.drop{color:var(--drop);background:var(--drop-bg)}
+.tag.rise{color:var(--rise);background:var(--rise-bg)}
+.tag.out{color:var(--stock);background:var(--stock-bg)}
+.tag.back{color:var(--ink);background:var(--soft)}
+.tag .lab span{color:var(--ink)}
+.digest-foot{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:14px}
+.btn{border:0;border-radius:10px;padding:9px 14px;font-weight:600;background:var(--brand);color:var(--on-brand)}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--ink)}
+.sim{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.feed{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.feed li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:8px 6px;border-radius:10px}
+.feed li:hover{background:var(--soft)}
+.kind{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:13px;font-weight:700}
+.kind.drop{background:var(--drop-bg);color:var(--drop)}.kind.rise{background:var(--rise-bg);color:var(--rise)}
+.kind.out{background:var(--stock-bg);color:var(--stock)}.kind.back,.kind.new,.kind.removed{background:var(--soft);color:var(--ink)}
+.feed button{background:none;border:0;text-align:left;padding:0;font-weight:500}
+.feed .when{color:var(--muted);font-size:12px}
+
+/* grid blocks */
+.cols{display:grid;gap:16px;grid-template-columns:repeat(12,minmax(0,1fr))}
+.c-8{grid-column:span 8}.c-4{grid-column:span 4}.c-12{grid-column:span 12}
+@media (max-width:900px){.c-8,.c-4{grid-column:span 12}}
+.pad{padding:18px}
+.chart-title{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-bottom:6px}
+.chart-title h3{font-size:16px;font-weight:700}
+.chart-title span{font-size:13px;color:var(--muted)}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);padding:7px 10px;border-radius:8px;font-size:12px;line-height:1.35;white-space:nowrap;transform:translate(-50%,-100%);z-index:3;opacity:0;transition:opacity .08s}
+.tip b{font-family:var(--mono);font-weight:500}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+details.data{margin-top:10px;font-size:13px}
+details.data summary{cursor:pointer;color:var(--muted)}
+.tbl-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.r,th.r{text-align:right}
+.mover{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left}
+.mover:last-child{border-bottom:0}
+.mover .t{font-weight:600}
+.delta{font-family:var(--mono);font-size:13px;font-weight:500;white-space:nowrap}
+.delta.drop{color:var(--drop)}.delta.rise{color:var(--rise)}.delta.flat{color:var(--muted)}
+
+/* my products */
+.mine{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.mine .item{padding:14px;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:14px;display:grid;gap:6px}
+.empty{padding:18px;border:1.5px dashed var(--line);border-radius:14px;color:var(--muted);font-size:14px}
+
+/* catalogue */
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.search{flex:1 1 220px;min-width:0;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px 12px}
+.search input{border:0;background:none;outline:0;width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:13px}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+select{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 10px}
+.star{background:none;border:0;font-size:18px;line-height:1;color:var(--muted);padding:4px}
+.star[aria-pressed="true"]{color:var(--brand)}
+.prod{background:none;border:0;padding:0;font-weight:600;text-align:left}
+.prod:hover{text-decoration:underline}
+.badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600}
+.badge.in{background:var(--drop-bg);color:var(--drop)}.badge.out{background:var(--stock-bg);color:var(--stock)}
+.foot{margin-top:28px;display:flex;flex-wrap:wrap;gap:10px 16px;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px}
+
+/* drawer */
+dialog{border:0;padding:0;background:var(--surface);color:var(--ink);width:min(560px,100%);height:100%;max-height:100%;margin:0 0 0 auto;box-shadow:-20px 0 50px -20px rgba(0,0,0,.45)}
+dialog::backdrop{background:rgba(8,14,26,.5)}
+.dr{padding:20px;display:grid;gap:16px}
+.dr-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.dr h2{font-size:26px;font-weight:800;line-height:1.1}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px}
+.stat{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font:500 17px var(--mono);margin-top:2px}
+.stat span{font-size:12px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<dialog id="drawer" aria-label="Product"></dialog>
+<script>
+/* ---------- data: real history written by `price-watch site` (data.js) ---------- */
+const RAW = window.PW_DATA;
+if (!RAW || !RAW.days.length) { document.getElementById("app").innerHTML = '<p style="padding:48px 20px;font:16px system-ui">No data yet. Run <code>price-watch scrape</code> and then <code>price-watch site</code>. / Ainda não há dados.</p>'; throw new Error("no data"); }
+const CURRENCY = RAW.currency, DAYNUM = RAW.days.map(d => Date.parse(d.date + "T00:00:00Z") / 864e5);
+const days = DAYNUM, FIRST = days[0], TODAY = days[days.length - 1], PAGES = RAW.days.map(d => d.pages);
+const at = {};  // product index -> { dayNumber: { p, s } }
+const products = RAW.products.map((r, n) => {
+  at[n] = {}; r.hist.forEach(([i, p, s]) => { at[n][days[i]] = { p, s: !!s }; });
+  return { n, id: r.id, title: r.title, hist: r.hist.map(([i, p, s]) => ({ d: days[i], p, s: !!s })) };
+});
+const events = [];
+for (let i = 1; i < days.length; i++) {
+  const d = days[i], q = days[i - 1], same = PAGES[i] === PAGES[i - 1];  // else "new"/"removed" would be false
+  products.forEach(({ n, title }) => {
+    const now = at[n][d], before = at[n][q];
+    if (now && !before) { if (same) events.push({ d, n, title, kind: "new", from: null, to: now.p }); }
+    else if (!now && before) { if (same) events.push({ d, n, title, kind: "removed", from: before.p, to: null }); }
+    else if (now && before) {
+      if (now.p < before.p) events.push({ d, n, title, kind: "drop", from: before.p, to: now.p });
+      if (now.p > before.p) events.push({ d, n, title, kind: "rise", from: before.p, to: now.p });
+      if (before.s && !now.s) events.push({ d, n, title, kind: "out", from: before.p, to: now.p });
+      if (!before.s && now.s) events.push({ d, n, title, kind: "back", from: before.p, to: now.p });
+    }
+  });
+}
+const index = { [FIRST]: 100 };
+for (let i = 1; i < days.length; i++) {
+  let sum = 0, c = 0;
+  products.forEach(({ n }) => { const a = at[n][days[i - 1]], b = at[n][days[i]]; if (a && b && a.p > 0) { sum += b.p / a.p; c++; } });
+  index[days[i]] = index[days[i - 1]] * (c ? sum / c : 1);
+}
+const perDay = Object.fromEntries(days.map(d => [d, { drop: 0, rise: 0, stock: 0 }]));
+events.forEach(e => { const r = perDay[e.d]; if (e.kind === "drop") r.drop++; else if (e.kind === "rise") r.rise++; else if (e.kind === "out" || e.kind === "back") r.stock++; });
+// only products still in the latest run are listed in the catalogue
+const current = products.filter(p => at[p.n][TODAY]);
+products.length = 0; current.forEach(p => products.push(p));
+products.forEach(p => {
+  const first = p.hist[0], last = p.hist[p.hist.length - 1];
+  p.now = last.p; p.inStock = last.s;
+  p.pct = p.hist.length > 1 && first.p > 0 ? (last.p - first.p) / first.p : null;
+  const ev = events.filter(e => e.n === p.n && ["drop", "rise", "out", "back"].includes(e.kind));
+  p.lastChange = ev.length ? Math.max(...ev.map(e => e.d)) : null;
+  p.changes = events.filter(e => e.n === p.n && (e.kind === "drop" || e.kind === "rise")).length;
+});
+
+/* ---------- i18n ---------- */
+const T = {
+  en: {
+    locale: "en-GB", store: "Books to Scrape (public test site)", updated: "Updated {d}", alerts: "Telegram alerts on",
+    allQuiet: "All quiet since your last visit", changes: "{n} changes since your last visit",
+    lead: "Last visit: {when}. Open any product to see its full price history.", firstVisit: "first visit, showing the whole history",
+    daysAgo: "{n} days ago", yesterday: "yesterday", today: "today", ago: "{n}d ago",
+    drops: "Price drops", rises: "Price rises", out: "Out of stock", back: "Back in stock",
+    seen: "Mark as seen", sim: "Preview a last visit of", simDays: "{n} days ago",
+    latest: "Latest changes", more: "Showing the {n} most recent of {t}",
+    pulse: "Market pulse", pulseSub: "{n} days collected", index: "Price index", indexSub: "same products, {d} = 100",
+    perDay: "Changes per day", table: "Data table", day: "Day",
+    movers: "Biggest moves", moversSub: "last 7 days", moversEmpty: "Needs at least two days of data. Come back tomorrow.", mine: "My products", mineSub: "starred, saved on this device",
+    mineEmpty: "Star a product in the catalogue to pin it here. You will see its price and trend first on every visit.",
+    catalogue: "Catalogue", catSub: "{n} products tracked", search: "Search products", all: "All", watching: "Watching",
+    sort: "Sort by", sChange: "Biggest change", sPrice: "Price", sName: "Name",
+    product: "Product", price: "Price", change: "Change", trend: "Trend", stock: "Stock", lastChange: "Last change",
+    inStock: "In stock", outStock: "Out", newP: "new", none: "No product matches this filter.",
+    history: "Price history", now: "Now", low: "Lowest", high: "Highest", avg: "Average", nChanges: "Changes",
+    close: "Close", star: "Star", unstar: "Remove star", copy: "Copy CSV", copied: "Copied", failed: "Copy blocked",
+    foot: "Real daily scrapes of a public test store. No cookies, no trackers, no personal data, no third-party requests: your stars and last visit stay in this browser only.",
+    k: { drop: "{t}: {a} to {b}", rise: "{t}: {a} to {b}", out: "{t} went out of stock", back: "{t} is back in stock", new: "New product: {t} at {b}", removed: "Removed from the catalogue: {t}" },
+    tipDay: "{d}", tipIdx: "Index", tipDrop: "price drops", tipRise: "price rises", tipStock: "stock changes", legendStock: "Stock changes"
+  },
+  pt: {
+    locale: "pt-BR", store: "Books to Scrape (site público de testes)", updated: "Atualizado {d}", alerts: "Alertas no Telegram ligados",
+    allQuiet: "Tudo calmo desde a sua última visita", changes: "{n} mudanças desde a sua última visita",
+    lead: "Última visita: {when}. Abra qualquer produto para ver o histórico completo de preços.", firstVisit: "primeira visita, mostrando todo o histórico",
+    daysAgo: "há {n} dias", yesterday: "ontem", today: "hoje", ago: "há {n}d",
+    drops: "Preços em queda", rises: "Preços em alta", out: "Sem estoque", back: "Voltou ao estoque",
+    seen: "Marcar como visto", sim: "Simular última visita há", simDays: "{n} dias",
+    latest: "Últimas mudanças", more: "Mostrando as {n} mais recentes de {t}",
+    pulse: "Pulso do mercado", pulseSub: "{n} dias coletados", index: "Índice de preços", indexSub: "mesmos produtos, {d} = 100",
+    perDay: "Mudanças por dia", table: "Tabela de dados", day: "Dia",
+    movers: "Maiores variações", moversSub: "últimos 7 dias", moversEmpty: "Precisa de pelo menos dois dias de dados. Volte amanhã.", mine: "Meus produtos", mineSub: "marcados com estrela, salvos neste aparelho",
+    mineEmpty: "Marque um produto do catálogo com a estrela para fixá-lo aqui. Você verá o preço e a tendência dele primeiro, a cada visita.",
+    catalogue: "Catálogo", catSub: "{n} produtos monitorados", search: "Buscar produtos", all: "Todos", watching: "Acompanhando",
+    sort: "Ordenar por", sChange: "Maior variação", sPrice: "Preço", sName: "Nome",
+    product: "Produto", price: "Preço", change: "Variação", trend: "Tendência", stock: "Estoque", lastChange: "Última mudança",
+    inStock: "Em estoque", outStock: "Sem", newP: "novo", none: "Nenhum produto neste filtro.",
+    history: "Histórico de preços", now: "Agora", low: "Menor", high: "Maior", avg: "Média", nChanges: "Mudanças",
+    close: "Fechar", star: "Marcar", unstar: "Tirar a estrela", copy: "Copiar CSV", copied: "Copiado", failed: "Cópia bloqueada",
+    foot: "Coletas diárias reais de uma loja pública de testes. Sem cookies, sem rastreadores, sem dados pessoais, sem requisições a terceiros: suas estrelas e a última visita ficam só neste navegador.",
+    k: { drop: "{t}: de {a} para {b}", rise: "{t}: de {a} para {b}", out: "{t} ficou sem estoque", back: "{t} voltou ao estoque", new: "Produto novo: {t} por {b}", removed: "Saiu do catálogo: {t}" },
+    tipDay: "{d}", tipIdx: "Índice", tipDrop: "quedas de preço", tipRise: "altas de preço", tipStock: "mudanças de estoque", legendStock: "Mudanças de estoque"
+  }
+};
+
+/* ---------- state ---------- */
+const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const S = {
+  lang: LS.get("pw_lang", (navigator.language || "en").toLowerCase().startsWith("pt") ? "pt" : "en"),
+  theme: LS.get("pw_theme", null), filter: "all", q: "", sort: "change", open: null,
+  last: LS.get("pw_last", FIRST - 1), watch: new Set(LS.get("pw_watch", []))
+};
+const tr = () => T[S.lang];
+const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
+const money = c => new Intl.NumberFormat(tr().locale, { style: "currency", currency: CURRENCY }).format(c / 100);
+const dlabel = d => new Date(d * 864e5).toLocaleDateString(tr().locale, { day: "numeric", month: "short", timeZone: "UTC" });
+const agoText = d => { const n = TODAY - d, t = tr(); return n === 0 ? t.today : n === 1 ? t.yesterday : fill(t.daysAgo, { n }); };
+const pctText = p => p === null ? "" : (p > 0 ? "+" : p < 0 ? "−" : "") + Math.abs(p * 100).toFixed(1) + "%";
+const dcls = p => p === null || Math.abs(p) < 0.0005 ? "flat" : p < 0 ? "drop" : "rise";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const $ = id => document.getElementById(id);
+
+/* ---------- small svg pieces ---------- */
+function spark(hist, w = 96, h = 28) {
+  if (hist.length < 2) return `<span class="muted">·</span>`;
+  const vs = hist.map(x => x.p), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+  const X = i => 3 + (w - 6) * i / (hist.length - 1), Y = v => 3 + (h - 6) * (1 - (v - lo) / span);
+  let d = `M${X(0)} ${Y(vs[0])}`;
+  vs.forEach((v, i) => { if (i) d += `H${X(i)}V${Y(v)}`; });
+  const net = vs[vs.length - 1] - vs[0], c = net < 0 ? "var(--drop)" : net > 0 ? "var(--rise)" : "var(--muted)";
+  return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="trend"><path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/><circle cx="${X(vs.length - 1)}" cy="${Y(vs[vs.length - 1])}" r="3.5" fill="${c}" stroke="var(--surface)" stroke-width="2"/></svg>`;
+}
+
+function tipFor(el) { let t = el.querySelector(".tip"); if (!t) { t = document.createElement("div"); t.className = "tip"; el.appendChild(t); } return t; }
+
+function lineChart(el, pts, o) {
+  const w = Math.max(280, el.clientWidth), h = o.h || 200, pl = o.pl || 46, pr = 12, pt = 14, pb = 24;
+  const vs = pts.map(p => p.v); let lo = Math.min(...vs), hi = Math.max(...vs); if (lo === hi) { lo -= 1; hi += 1; }
+  const pad = (hi - lo) * .15; lo -= pad; hi += pad;
+  const X = i => pl + (w - pl - pr) * (pts.length === 1 ? .5 : i / (pts.length - 1)), Y = v => pt + (h - pt - pb) * (1 - (v - lo) / (hi - lo));
+  let g = "";
+  for (let k = 0; k < 4; k++) { const v = lo + (hi - lo) * k / 3, y = Y(v); g += `<line x1="${pl}" x2="${w - pr}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text x="${pl - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono, monospace">${o.fmtY(v)}</text>`; }
+  const every = Math.ceil(pts.length / 5);
+  pts.forEach((p, i) => { if (i % every === 0 || i === pts.length - 1) g += `<text x="${X(i)}" y="${h - 6}" text-anchor="${i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle"}" font-size="11" fill="var(--muted)">${dlabel(p.d)}</text>`; });
+  let d = `M${X(0)} ${Y(vs[0])}`;
+  vs.forEach((v, i) => { if (i) d += o.step ? `H${X(i)}V${Y(v)}` : `L${X(i)} ${Y(v)}`; });
+  const area = `${d}L${X(vs.length - 1)} ${h - pb}L${X(0)} ${h - pb}Z`, last = vs.length - 1;
+  let ext = "";
+  if (o.extremes && vs.length > 2) {
+    const iMin = vs.indexOf(Math.min(...vs)), iMax = vs.indexOf(Math.max(...vs));
+    [[iMin, "var(--drop)", 16], [iMax, "var(--rise)", -9]].forEach(([i, c, dy]) => { if (iMin !== iMax) ext += `<circle cx="${X(i)}" cy="${Y(vs[i])}" r="4" fill="${c}" stroke="var(--surface)" stroke-width="2"/><text x="${X(i)}" y="${Y(vs[i]) + dy}" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)" font-family="IBM Plex Mono, monospace">${o.fmtY(vs[i])}</text>`; });
+  }
+  el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(o.label)}">${g}<path d="${area}" fill="var(--brand)" opacity=".10"/><path d="${d}" fill="none" stroke="var(--brand)" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>${ext}<line class="cx" y1="${pt}" y2="${h - pb}" stroke="var(--muted)" stroke-dasharray="3 3" opacity="0"/><circle class="cd" r="5" fill="var(--brand)" stroke="var(--surface)" stroke-width="2" opacity="0"/><circle cx="${X(last)}" cy="${Y(vs[last])}" r="5" fill="var(--brand)" stroke="var(--surface)" stroke-width="2"/><rect class="hit" x="${pl}" y="0" width="${w - pl - pr}" height="${h - pb}" fill="transparent"/></svg>`;
+  const svg = el.querySelector("svg"), cx = svg.querySelector(".cx"), cd = svg.querySelector(".cd"), tip = tipFor(el);
+  const move = ev => {
+    const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) * (w / r.width);
+    const i = Math.max(0, Math.min(pts.length - 1, Math.round((x - pl) / (w - pl - pr) * (pts.length - 1))));
+    cx.setAttribute("x1", X(i)); cx.setAttribute("x2", X(i)); cx.setAttribute("opacity", 1);
+    cd.setAttribute("cx", X(i)); cd.setAttribute("cy", Y(vs[i])); cd.setAttribute("opacity", 1);
+    tip.innerHTML = o.tip(pts[i]); tip.style.left = (X(i) / w * r.width) + "px"; tip.style.top = (Y(vs[i]) / h * r.height - 12) + "px"; tip.style.opacity = 1;
+  };
+  const leave = () => { cx.setAttribute("opacity", 0); cd.setAttribute("opacity", 0); tip.style.opacity = 0; };
+  svg.addEventListener("pointermove", move); svg.addEventListener("pointerleave", leave);
+}
+
+function barChart(el) {
+  const t = tr(), w = Math.max(280, el.clientWidth), h = 190, pl = 30, pr = 8, pt = 10, pb = 24;
+  const tot = days.map(d => perDay[d].drop + perDay[d].rise + perDay[d].stock), max = Math.ceil(Math.max(...tot) / 4) * 4 || 4;
+  const Y = v => pt + (h - pt - pb) * (1 - v / max), slot = (w - pl - pr) / days.length, bw = Math.min(26, slot * .62);
+  let g = "";
+  for (let k = 0; k <= 4; k++) { const v = max * k / 4, y = Y(v); g += `<line x1="${pl}" x2="${w - pr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${pl - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono, monospace">${v}</text>`; }
+  const order = [["drop", "var(--drop)"], ["rise", "var(--rise)"], ["stock", "var(--stock)"]];
+  let bars = "";
+  days.forEach((d, i) => {
+    const x = pl + slot * i + (slot - bw) / 2; let acc = 0;
+    order.forEach(([k, c]) => { const v = perDay[d][k]; if (!v) return; const y1 = Y(acc + v), y0 = Y(acc); bars += `<rect x="${x}" y="${y1}" width="${bw}" height="${Math.max(2, y0 - y1 - 2)}" rx="3" fill="${c}"/>`; acc += v; });
+    if (i % 2 === 0 || i === days.length - 1) bars += `<text x="${x + bw / 2}" y="${h - 6}" text-anchor="middle" font-size="11" fill="var(--muted)">${dlabel(d)}</text>`;
+    bars += `<rect class="hb" data-i="${i}" x="${pl + slot * i}" y="0" width="${slot}" height="${h - pb}" fill="transparent"/>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(t.perDay)}">${g}${bars}</svg>`;
+  const svg = el.querySelector("svg"), tip = tipFor(el);
+  svg.addEventListener("pointermove", ev => {
+    const hb = ev.target.closest(".hb"); if (!hb) return;
+    const i = +hb.dataset.i, r = svg.getBoundingClientRect(), p = perDay[days[i]];
+    tip.innerHTML = `${dlabel(days[i])}<br><b>${p.drop}</b> ${t.tipDrop}<br><b>${p.rise}</b> ${t.tipRise}<br><b>${p.stock}</b> ${t.tipStock}`;
+    tip.style.left = ((pl + slot * (i + .5)) / w * r.width) + "px"; tip.style.top = (Y(tot[i]) / h * r.height - 8) + "px"; tip.style.opacity = 1;
+  });
+  svg.addEventListener("pointerleave", () => tip.style.opacity = 0);
+}
+
+/* ---------- sections ---------- */
+function topbar() {
+  const t = tr();
+  return `<header class="top"><div class="brand"><div class="mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5V4h8.5L21 13.5 13.5 21z"/><circle cx="8" cy="9" r="1.2" fill="currentColor"/></svg></div><div><h1>Price Watch</h1><small>${esc(t.store)}</small></div></div>
+  <div class="tools"><span class="pill"><span class="dot"></span>${esc(t.alerts)}</span><span class="pill num">${esc(fill(t.updated, { d: dlabel(TODAY) }))}</span>
+  <span class="seg" role="group" aria-label="Language"><button data-lang="en" aria-pressed="${S.lang === "en"}">EN</button><button data-lang="pt" aria-pressed="${S.lang === "pt"}">PT</button></span>
+  <button class="icon-btn" data-theme-toggle aria-label="Theme" title="Theme"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.6 6.6 0 0 0 9.8 9.8z"/></svg></button></div></header>`;
+}
+
+function digestHTML() {
+  const t = tr(), ev = events.filter(e => e.d > S.last), c = k => ev.filter(e => e.kind === k).length, total = ev.length;
+  const when = LS.get("pw_last", null) === null && S.last === FIRST - 1 ? t.firstVisit : agoText(S.last);
+  const prio = { drop: 0, rise: 1, out: 2, back: 3, new: 4, removed: 5 };
+  const feed = ev.slice().sort((a, b) => b.d - a.d || prio[a.kind] - prio[b.kind] || Math.abs(b.to - b.from) - Math.abs(a.to - a.from)).slice(0, 8);
+  const sym = { drop: "↓", rise: "↑", out: "×", back: "↺", new: "+", removed: "−" };
+  const line = e => fill(t.k[e.kind], { t: `<strong>${esc(e.title)}</strong>`, a: e.from != null ? money(e.from) : "", b: e.to != null ? money(e.to) : "" });
+  return `<section class="card digest" aria-labelledby="dg"><div><h2 id="dg">${esc(total ? fill(t.changes, { n: total }) : t.allQuiet)}</h2><p class="lead">${esc(fill(t.lead, { when }))}</p></div>
+  <div class="tags"><div class="tag drop"><div class="big">${c("drop")}</div><div class="lab"><span>↓</span>${t.drops}</div></div><div class="tag rise"><div class="big">${c("rise")}</div><div class="lab"><span>↑</span>${t.rises}</div></div><div class="tag out"><div class="big">${c("out")}</div><div class="lab"><span>×</span>${t.out}</div></div><div class="tag back"><div class="big">${c("back")}</div><div class="lab"><span>↺</span>${t.back}</div></div></div>
+  ${feed.length ? `<div><h3 style="font-size:16px;margin-bottom:6px">${t.latest}</h3><ul class="feed">${feed.map(e => `<li><span class="kind ${e.kind}" aria-hidden="true">${sym[e.kind]}</span><button data-open="${esc(products.find(p => p.n === e.n)?.id ?? "")}" ${products.some(p => p.n === e.n) ? "" : "disabled"}>${line(e)}</button><span class="when">${dlabel(e.d)}</span></li>`).join("")}</ul>${total > feed.length ? `<p class="muted" style="font-size:13px;margin:6px 6px 0">${esc(fill(t.more, { n: feed.length, t: total }))}</p>` : ""}</div>` : ""}
+  <div class="digest-foot"><div class="sim">${t.sim} ${[1, 3, 7].map(n => `<button class="chip" data-sim="${n}" aria-pressed="${TODAY - S.last === n}">${esc(fill(t.simDays, { n }))}</button>`).join("")}</div><button class="btn" data-seen>${t.seen}</button></div></section>`;
+}
+
+function pulseHTML() {
+  const t = tr();
+  return `<section class="sec" aria-labelledby="pu"><div class="sec-head"><h2 id="pu">${t.pulse}</h2><p>${esc(fill(t.pulseSub, { n: days.length }))}</p></div><div class="cols">
+  <div class="card pad c-8"><div class="chart-title"><h3>${t.index}</h3><span>${esc(fill(t.indexSub, { d: dlabel(FIRST) }))}</span></div><div class="chart" id="ch-index"></div>
+  <div class="chart-title" style="margin-top:18px"><h3>${t.perDay}</h3></div><div class="chart" id="ch-bars"></div>
+  <div class="legend"><span><i style="background:var(--drop)"></i>${t.drops}</span><span><i style="background:var(--rise)"></i>${t.rises}</span><span><i style="background:var(--stock)"></i>${t.legendStock}</span></div>
+  <details class="data"><summary>${t.table}</summary><div class="tbl-wrap"><table><thead><tr><th>${t.day}</th><th class="r">${t.index}</th><th class="r">↓</th><th class="r">↑</th><th class="r">×↺</th></tr></thead><tbody>${days.map(d => `<tr><td>${dlabel(d)}</td><td class="r num">${index[d].toFixed(1)}</td><td class="r num">${perDay[d].drop}</td><td class="r num">${perDay[d].rise}</td><td class="r num">${perDay[d].stock}</td></tr>`).join("")}</tbody></table></div></details></div>
+  <div class="card pad c-4"><div class="chart-title"><h3>${t.movers}</h3><span>${t.moversSub}</span></div>${moversHTML()}</div></div></section>`;
+}
+
+function moversHTML() {
+  const rows = products.map(p => { const o = p.hist.find(h => h.d >= TODAY - 7 && h.d < TODAY); return o && o.p > 0 ? { p, pct: (p.now - o.p) / o.p } : null; }).filter(Boolean).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, 6);
+  if (!rows.length) return `<p class="muted" style="font-size:14px">${tr().moversEmpty}</p>`;
+  return rows.map(({ p, pct }) => `<button class="mover" data-open="${esc(p.id)}"><span class="t">${esc(p.title)}</span><span class="delta ${dcls(pct)}">${pctText(pct)}</span><span class="num muted" style="font-size:13px">${money(p.now)}</span><span style="justify-self:end">${spark(p.hist, 80, 24)}</span></button>`).join("");
+}
+
+function mineHTML() {
+  const t = tr(), list = products.filter(p => S.watch.has(p.id));
+  return `<section class="sec" aria-labelledby="mi"><div class="sec-head"><h2 id="mi">${t.mine}</h2><p>${t.mineSub}</p></div>${list.length ? `<div class="mine">${list.map(p => `<button class="item" data-open="${esc(p.id)}"><span style="font-weight:600">${esc(p.title)}</span><span style="display:flex;justify-content:space-between;align-items:baseline"><span class="num" style="font-size:20px;font-weight:500">${money(p.now)}</span><span class="delta ${dcls(p.pct)}">${pctText(p.pct)}</span></span>${spark(p.hist, 170, 30)}</button>`).join("")}</div>` : `<div class="empty">${t.mineEmpty}</div>`}</section>`;
+}
+
+function catalogueHTML() {
+  const t = tr();
+  return `<section class="sec" aria-labelledby="ca"><div class="sec-head"><h2 id="ca">${t.catalogue}</h2><p>${esc(fill(t.catSub, { n: products.length }))}</p></div>
+  <div class="card pad"><div class="filters"><label class="search"><span class="sr">${t.search}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="${esc(t.search)}" value="${esc(S.q)}"></label>
+  <div class="chips" role="group">${[["all", t.all], ["drop", t.drops], ["rise", t.rises], ["out", t.out], ["watch", t.watching]].map(([k, l]) => `<button class="chip" data-filter="${k}" aria-pressed="${S.filter === k}">${l}</button>`).join("")}</div>
+  <label class="muted" style="font-size:13px">${t.sort} <select id="sort">${[["change", t.sChange], ["price", t.sPrice], ["name", t.sName]].map(([k, l]) => `<option value="${k}" ${S.sort === k ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
+  <div class="tbl-wrap"><table><thead><tr><th><span class="sr">${t.star}</span></th><th>${t.product}</th><th class="r">${t.price}</th><th class="r">${t.change}</th><th>${t.trend}</th><th>${t.stock}</th><th>${t.lastChange}</th></tr></thead><tbody id="rows"></tbody></table></div></div></section>`;
+}
+
+function rowsHTML() {
+  const t = tr(), q = S.q.trim().toLowerCase();
+  const lastKind = n => events.filter(e => e.n === n && e.d === TODAY).map(e => e.kind);
+  let list = products.filter(p => (!q || p.title.toLowerCase().includes(q)) && (S.filter === "all" || (S.filter === "watch" ? S.watch.has(p.id) : S.filter === "out" ? !p.inStock : S.filter === "drop" ? p.pct !== null && p.pct < 0 : p.pct !== null && p.pct > 0)));
+  list.sort((a, b) => S.sort === "price" ? b.now - a.now : S.sort === "name" ? a.title.localeCompare(b.title) : Math.abs(b.pct || 0) - Math.abs(a.pct || 0));
+  if (!list.length) return `<tr><td colspan="7" class="muted" style="text-align:center;padding:28px">${t.none}</td></tr>`;
+  return list.map(p => `<tr><td><button class="star" data-star="${esc(p.id)}" aria-pressed="${S.watch.has(p.id)}" aria-label="${S.watch.has(p.id) ? t.unstar : t.star}: ${esc(p.title)}">${S.watch.has(p.id) ? "★" : "☆"}</button></td>
+  <td><button class="prod" data-open="${esc(p.id)}">${esc(p.title)}</button></td><td class="r num">${money(p.now)}</td>
+  <td class="r"><span class="delta ${dcls(p.pct)}">${p.pct === null ? t.newP : pctText(p.pct)}</span></td><td>${spark(p.hist)}</td>
+  <td><span class="badge ${p.inStock ? "in" : "out"}">${p.inStock ? t.inStock : t.outStock}</span></td><td class="muted" style="font-size:13px">${p.lastChange ? (TODAY - p.lastChange === 0 ? t.today : fill(t.ago, { n: TODAY - p.lastChange })) : "·"}</td></tr>`).join("");
+}
+
+function footHTML() { const t = tr(); return `<footer class="foot"><span>${esc(t.foot)}</span><button class="btn ghost" data-csv>${t.copy}</button></footer>`; }
+
+function drawerHTML(p) {
+  const t = tr(), ps = p.hist.map(h => h.p), avg = ps.reduce((a, b) => a + b, 0) / ps.length;
+  const evs = events.filter(e => e.n === p.n).sort((a, b) => b.d - a.d).slice(0, 8), sym = { drop: "↓", rise: "↑", out: "×", back: "↺", new: "+", removed: "−" };
+  return `<div class="dr"><div class="dr-head"><div><span class="badge ${p.inStock ? "in" : "out"}">${p.inStock ? t.inStock : t.outStock}</span><h2 style="margin-top:8px">${esc(p.title)}</h2></div><div style="display:flex;gap:8px"><button class="chip" data-star="${esc(p.id)}" aria-pressed="${S.watch.has(p.id)}">${S.watch.has(p.id) ? "★ " + t.unstar : "☆ " + t.star}</button><button class="chip" data-close>${t.close}</button></div></div>
+  <div class="stats"><div class="stat"><span>${t.now}</span><b>${money(p.now)}</b></div><div class="stat"><span>${t.low}</span><b style="color:var(--drop)">${money(Math.min(...ps))}</b></div><div class="stat"><span>${t.high}</span><b style="color:var(--rise)">${money(Math.max(...ps))}</b></div><div class="stat"><span>${t.avg}</span><b>${money(Math.round(avg))}</b></div><div class="stat"><span>${t.nChanges}</span><b>${p.changes}</b></div></div>
+  <div><div class="chart-title"><h3>${t.history}</h3><span>${dlabel(p.hist[0].d)} – ${dlabel(TODAY)}</span></div><div class="chart" id="ch-prod"></div></div>
+  <ul class="feed">${evs.map(e => `<li><span class="kind ${e.kind}" aria-hidden="true">${sym[e.kind]}</span><span>${fill(t.k[e.kind], { t: esc(e.title), a: e.from != null ? money(e.from) : "", b: e.to != null ? money(e.to) : "" })}</span><span class="when">${dlabel(e.d)}</span></li>`).join("")}</ul></div>`;
+}
+
+/* ---------- render & events ---------- */
+function drawCharts() {
+  const t = tr(), a = $("ch-index"), b = $("ch-bars");
+  if (a) lineChart(a, days.map(d => ({ d, v: index[d] })), { h: 190, fmtY: v => v.toFixed(1), label: t.index, tip: p => `${dlabel(p.d)}<br>${t.tipIdx} <b>${p.v.toFixed(1)}</b>` });
+  if (b) barChart(b);
+  const c = $("ch-prod");
+  if (c && S.open) { const p = products.find(x => x.id === S.open); lineChart(c, p.hist.map(h => ({ d: h.d, v: h.p })), { h: 220, step: true, extremes: true, fmtY: v => money(Math.round(v)), label: t.history, tip: x => `${dlabel(x.d)}<br><b>${money(x.v)}</b>` }); }
+}
+function render() {
+  document.documentElement.lang = S.lang === "pt" ? "pt-BR" : "en";
+  $("app").innerHTML = topbar() + `<div id="digest">${digestHTML()}</div>` + pulseHTML() + `<div id="mine">${mineHTML()}</div>` + catalogueHTML() + footHTML();
+  $("rows").innerHTML = rowsHTML(); drawCharts();
+  if (S.open) openDrawer(S.open, true);
+}
+function refreshLists() { $("digest").innerHTML = digestHTML(); $("mine").innerHTML = mineHTML(); $("rows").innerHTML = rowsHTML(); }
+function openDrawer(id, keep) {
+  const p = products.find(x => x.id === id); if (!p) return;
+  S.open = id; const dlg = $("drawer"); dlg.innerHTML = drawerHTML(p);
+  if (!dlg.open) dlg.showModal(); drawCharts();
+}
+function setWatch() { LS.set("pw_watch", [...S.watch]); }
+
+document.addEventListener("click", ev => {
+  const q = s => ev.target.closest(s);
+  let el;
+  if ((el = q("[data-open]"))) return openDrawer(el.dataset.open);
+  if ((el = q("[data-star]"))) { const id = el.dataset.star; S.watch.has(id) ? S.watch.delete(id) : S.watch.add(id); setWatch(); refreshLists(); if (S.open) { $("drawer").innerHTML = drawerHTML(products.find(x => x.id === S.open)); drawCharts(); } return; }
+  if (q("[data-close]") || ev.target === $("drawer")) { $("drawer").close(); return; }
+  if ((el = q("[data-filter]"))) { S.filter = el.dataset.filter; document.querySelectorAll("[data-filter]").forEach(b => b.setAttribute("aria-pressed", b === el)); $("rows").innerHTML = rowsHTML(); return; }
+  if ((el = q("[data-sim]"))) { S.last = TODAY - +el.dataset.sim; $("digest").innerHTML = digestHTML(); return; }
+  if (q("[data-seen]")) { S.last = TODAY; LS.set("pw_last", TODAY); $("digest").innerHTML = digestHTML(); return; }
+  if ((el = q("[data-lang]"))) { S.lang = el.dataset.lang; LS.set("pw_lang", S.lang); render(); return; }
+  if (q("[data-theme-toggle]")) { const dark = (S.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark"; S.theme = dark ? "light" : "dark"; document.documentElement.dataset.theme = S.theme; LS.set("pw_theme", S.theme); drawCharts(); return; }
+  if ((el = q("[data-csv]"))) {
+    const cell = v => `"${(/^[=+\-@\t\r]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"`;
+    const csv = [`title,price_${CURRENCY.toLowerCase()},in_stock`, ...products.map(p => `${cell(p.title)},${(p.now / 100).toFixed(2)},${p.inStock}`)].join("\n"), t = tr();
+    const done = m => { el.textContent = m; setTimeout(() => el.textContent = tr().copy, 1600); };
+    try { navigator.clipboard.writeText(csv).then(() => done(t.copied), () => done(t.failed)); } catch (e) { done(t.failed); }
+  }
+});
+document.addEventListener("input", ev => { if (ev.target.id === "q") { S.q = ev.target.value; $("rows").innerHTML = rowsHTML(); } });
+document.addEventListener("change", ev => { if (ev.target.id === "sort") { S.sort = ev.target.value; $("rows").innerHTML = rowsHTML(); } });
+$("drawer").addEventListener("close", () => { S.open = null; });
+let rt; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(drawCharts, 120); }).observe($("app"));
+if (S.theme) document.documentElement.dataset.theme = S.theme;
+render();
+</script></body></html>
