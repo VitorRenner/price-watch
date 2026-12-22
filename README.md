@@ -7,7 +7,7 @@
 >
 > Built for grocery stores, supermarkets, wholesalers and their buyers. The repository and the command keep the original name, `price-watch`.
 
-**Live demo:** [the dashboard](https://vitorrenner.github.io/price-watch/) and [the Google Sheet](https://docs.google.com/spreadsheets/d/1g8dwKqtV18va46RnCz4kPYEle1jIW-OI5LUBV5UJPBw/edit) updated every day by GitHub Actions (read-only). The supplier, products and prices are fictional.
+**Live demo:** [the dashboard](https://pricefarol.pages.dev/) and [the Google Sheet](https://docs.google.com/spreadsheets/d/1g8dwKqtV18va46RnCz4kPYEle1jIW-OI5LUBV5UJPBw/edit) updated every day by GitHub Actions (read-only). The supplier, products and prices are fictional.
 
 A small, production-style web scraping pipeline in Python: it downloads a product catalog politely, stores every run in SQLite, compares it with the previous one, publishes the results to Google Sheets and sends the changes to Telegram.
 
@@ -68,7 +68,8 @@ The [daily workflow](.github/workflows/daily.yml) runs at 09:17 UTC and can also
 3. writes the changes to the run summary;
 4. updates the Google Sheet, when `PRICEWATCH_SHEET_ID` is set, logging in without a key;
 5. sends a Telegram alert, when the two Telegram secrets are set;
-6. saves the history back to the `data` branch.
+6. saves the history back to the `data` branch;
+7. publishes the dashboard to GitHub Pages and, when the two Cloudflare secrets are set, to [pricefarol.pages.dev](https://pricefarol.pages.dev/).
 
 ## Google Sheets export
 
@@ -118,7 +119,7 @@ uv run price-watch site --db data/demo.db --out site   # writes site/data.js
 open site/index.html
 ```
 
-[`site/index.html`](site/index.html) is a static page that reads only `data.js` (prices and stock per day). The daily workflow builds it and publishes it to GitHub Pages (Settings, Pages, Source: GitHub Actions). It is built for whoever buys and restocks for a grocery store, supermarket or wholesaler and wants to know **what changed since the last visit** before looking at anything else: a digest with price drops, rises and stock changes, a watchlist, and the full history of each product. The notice and contact button at the top belong to the demo: set `CONTACT` to `""` in `site/index.html` to hide them. The client owns the code, the data and the page, with no monthly SaaS fee and no login.
+[`site/index.html`](site/index.html) is a static page that reads only `data.js` (prices and stock per day). The daily workflow builds it and publishes it to GitHub Pages (Settings, Pages, Source: GitHub Actions). To publish it to Cloudflare Pages too, create a Pages project, set the `CLOUDFLARE_API_TOKEN` (permission: Cloudflare Pages, Edit) and `CLOUDFLARE_ACCOUNT_ID` secrets, and use your project name in the workflow. It is built for whoever buys and restocks for a grocery store, supermarket or wholesaler and wants to know **what changed since the last visit** before looking at anything else: a digest with price drops, rises and stock changes, a watchlist, and the full history of each product. The notice and contact button at the top belong to the demo: set `CONTACT` to `""` in `site/index.html` to hide them. The client owns the code, the data and the page, with no monthly SaaS fee and no login.
 
 **Privacy by design (LGPD/GDPR).** The page has no cookies, no analytics, no web fonts or scripts from third parties, so visiting it sends nothing to anyone. The data file holds product titles, prices and stock, and nothing about people. Stars and the last visit are kept in the visitor's own browser (`localStorage`) and never leave it.
 
