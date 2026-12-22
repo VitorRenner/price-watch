@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Price Watch painel</title>
+<title>Price Watch: competitor price monitor</title>
 <meta name="claude:search" content="A dashboard for tracking competitor prices and stock in a store catalogue. It opens on what changed since the visitor's last visit, then shows a price index, daily change counts, the biggest moves and a searchable catalogue with a price history for each product. Interface in English or Portuguese, light or dark. Similar to a price tracker or a market monitor.">
 <script src="data.js"></script>
 <style>
@@ -136,6 +136,9 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:10px
 .prod:hover{text-decoration:underline}
 .badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600}
 .badge.in{background:var(--drop-bg);color:var(--drop)}.badge.out{background:var(--stock-bg);color:var(--stock)}
+.demo{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;margin-bottom:16px;font-size:14px}
+.demo p{margin:0;flex:1 1 320px}
+a.btn{text-decoration:none;white-space:nowrap}
 .foot{margin-top:28px;display:flex;flex-wrap:wrap;gap:10px 16px;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px}
 
 /* drawer */
@@ -200,12 +203,16 @@ products.forEach(p => {
   p.changes = events.filter(e => e.n === p.n && (e.kind === "drop" || e.kind === "rise")).length;
 });
 
+// Demo notice and contact button. In a client's copy, set CONTACT to "" to hide both.
+const CONTACT = "https://www.linkedin.com/in/vitor-rogge-renner-5367b82b8";
+const FIRST_VISIT = Math.max(FIRST - 1, TODAY - 7);  // a newcomer sees one week, not the whole history
+
 /* ---------- i18n ---------- */
 const T = {
   en: {
-    locale: "en-GB", store: "Books to Scrape (public test site)", updated: "Updated {d}", alerts: "Telegram alerts on",
+    locale: "en-GB", store: "Demo pet shop (fictional)", updated: "Updated {d}", alerts: "Telegram alerts on",
     allQuiet: "All quiet since your last visit", changes: "{n} changes since your last visit",
-    lead: "Last visit: {when}. Open any product to see its full price history.", firstVisit: "first visit, showing the whole history",
+    lead: "Last visit: {when}. Open any product to see its full price history.", firstVisit: "first visit, showing the last {n} days",
     daysAgo: "{n} days ago", yesterday: "yesterday", today: "today", ago: "{n}d ago",
     drops: "Price drops", rises: "Price rises", out: "Out of stock", back: "Back in stock",
     seen: "Mark as seen", sim: "Preview a last visit of", simDays: "{n} days ago",
@@ -220,14 +227,15 @@ const T = {
     inStock: "In stock", outStock: "Out", newP: "new", none: "No product matches this filter.",
     history: "Price history", now: "Now", low: "Lowest", high: "Highest", avg: "Average", nChanges: "Changes",
     close: "Close", star: "Star", unstar: "Remove star", copy: "Copy CSV", copied: "Copied", failed: "Copy blocked",
-    foot: "Real daily scrapes of a public test store. No cookies, no trackers, no personal data, no third-party requests: your stars and last visit stay in this browser only.",
+    demo: "Demo with fictional data: the store, products and prices are made up, and the first weeks of history were simulated.", cta: "Track my competitors",
+    foot: "No cookies, no trackers, no personal data, no third-party requests: your stars and last visit stay in this browser only.",
     k: { drop: "{t}: {a} to {b}", rise: "{t}: {a} to {b}", out: "{t} went out of stock", back: "{t} is back in stock", new: "New product: {t} at {b}", removed: "Removed from the catalogue: {t}" },
     tipDay: "{d}", tipIdx: "Index", tipDrop: "price drops", tipRise: "price rises", tipStock: "stock changes", legendStock: "Stock changes"
   },
   pt: {
-    locale: "pt-BR", store: "Books to Scrape (site público de testes)", updated: "Atualizado {d}", alerts: "Alertas no Telegram ligados",
+    locale: "pt-BR", store: "Pet shop de demonstração (fictício)", updated: "Atualizado {d}", alerts: "Alertas no Telegram ligados",
     allQuiet: "Tudo calmo desde a sua última visita", changes: "{n} mudanças desde a sua última visita",
-    lead: "Última visita: {when}. Abra qualquer produto para ver o histórico completo de preços.", firstVisit: "primeira visita, mostrando todo o histórico",
+    lead: "Última visita: {when}. Abra qualquer produto para ver o histórico completo de preços.", firstVisit: "primeira visita, mostrando os últimos {n} dias",
     daysAgo: "há {n} dias", yesterday: "ontem", today: "hoje", ago: "há {n}d",
     drops: "Preços em queda", rises: "Preços em alta", out: "Sem estoque", back: "Voltou ao estoque",
     seen: "Marcar como visto", sim: "Simular última visita há", simDays: "{n} dias",
@@ -242,7 +250,8 @@ const T = {
     inStock: "Em estoque", outStock: "Sem", newP: "novo", none: "Nenhum produto neste filtro.",
     history: "Histórico de preços", now: "Agora", low: "Menor", high: "Maior", avg: "Média", nChanges: "Mudanças",
     close: "Fechar", star: "Marcar", unstar: "Tirar a estrela", copy: "Copiar CSV", copied: "Copiado", failed: "Cópia bloqueada",
-    foot: "Coletas diárias reais de uma loja pública de testes. Sem cookies, sem rastreadores, sem dados pessoais, sem requisições a terceiros: suas estrelas e a última visita ficam só neste navegador.",
+    demo: "Demonstração com dados fictícios: a loja, os produtos e os preços são inventados, e as primeiras semanas do histórico foram simuladas.", cta: "Monitorar meus concorrentes",
+    foot: "Sem cookies, sem rastreadores, sem dados pessoais, sem requisições a terceiros: suas estrelas e a última visita ficam só neste navegador.",
     k: { drop: "{t}: de {a} para {b}", rise: "{t}: de {a} para {b}", out: "{t} ficou sem estoque", back: "{t} voltou ao estoque", new: "Produto novo: {t} por {b}", removed: "Saiu do catálogo: {t}" },
     tipDay: "{d}", tipIdx: "Índice", tipDrop: "quedas de preço", tipRise: "altas de preço", tipStock: "mudanças de estoque", legendStock: "Mudanças de estoque"
   }
@@ -253,7 +262,7 @@ const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == nu
 const S = {
   lang: LS.get("pw_lang", (navigator.language || "en").toLowerCase().startsWith("pt") ? "pt" : "en"),
   theme: LS.get("pw_theme", null), filter: "all", q: "", sort: "change", open: null,
-  last: LS.get("pw_last", FIRST - 1), watch: new Set(LS.get("pw_watch", []))
+  last: LS.get("pw_last", FIRST_VISIT), watch: new Set(LS.get("pw_watch", []))
 };
 const tr = () => T[S.lang];
 const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
@@ -316,10 +325,11 @@ function barChart(el) {
   for (let k = 0; k <= 4; k++) { const v = max * k / 4, y = Y(v); g += `<line x1="${pl}" x2="${w - pr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${pl - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono, monospace">${v}</text>`; }
   const order = [["drop", "var(--drop)"], ["rise", "var(--rise)"], ["stock", "var(--stock)"]];
   let bars = "";
+  const every = Math.ceil(days.length / Math.max(2, Math.floor(w / 80)));  // about one label per 80px
   days.forEach((d, i) => {
     const x = pl + slot * i + (slot - bw) / 2; let acc = 0;
     order.forEach(([k, c]) => { const v = perDay[d][k]; if (!v) return; const y1 = Y(acc + v), y0 = Y(acc); bars += `<rect x="${x}" y="${y1}" width="${bw}" height="${Math.max(2, y0 - y1 - 2)}" rx="3" fill="${c}"/>`; acc += v; });
-    if (i % 2 === 0 || i === days.length - 1) bars += `<text x="${x + bw / 2}" y="${h - 6}" text-anchor="middle" font-size="11" fill="var(--muted)">${dlabel(d)}</text>`;
+    if ((days.length - 1 - i) % every === 0) bars += `<text x="${x + bw / 2}" y="${h - 6}" text-anchor="middle" font-size="11" fill="var(--muted)">${dlabel(d)}</text>`;
     bars += `<rect class="hb" data-i="${i}" x="${pl + slot * i}" y="0" width="${slot}" height="${h - pb}" fill="transparent"/>`;
   });
   el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(t.perDay)}">${g}${bars}</svg>`;
@@ -342,9 +352,14 @@ function topbar() {
   <button class="icon-btn" data-theme-toggle aria-label="Theme" title="Theme"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.6 6.6 0 0 0 9.8 9.8z"/></svg></button></div></header>`;
 }
 
+function demoHTML() {
+  const t = tr();
+  return CONTACT ? `<aside class="card demo"><p>${esc(t.demo)}</p><a class="btn" href="${esc(CONTACT)}" target="_blank" rel="noopener noreferrer">${esc(t.cta)}</a></aside>` : "";
+}
+
 function digestHTML() {
   const t = tr(), ev = events.filter(e => e.d > S.last), c = k => ev.filter(e => e.kind === k).length, total = ev.length;
-  const when = LS.get("pw_last", null) === null && S.last === FIRST - 1 ? t.firstVisit : agoText(S.last);
+  const when = LS.get("pw_last", null) === null && S.last === FIRST_VISIT ? fill(t.firstVisit, { n: TODAY - FIRST_VISIT }) : agoText(S.last);
   const prio = { drop: 0, rise: 1, out: 2, back: 3, new: 4, removed: 5 };
   const feed = ev.slice().sort((a, b) => b.d - a.d || prio[a.kind] - prio[b.kind] || Math.abs(b.to - b.from) - Math.abs(a.to - a.from)).slice(0, 8);
   const sym = { drop: "↓", rise: "↑", out: "×", back: "↺", new: "+", removed: "−" };
@@ -418,7 +433,7 @@ function drawCharts() {
 }
 function render() {
   document.documentElement.lang = S.lang === "pt" ? "pt-BR" : "en";
-  $("app").innerHTML = topbar() + `<div id="digest">${digestHTML()}</div>` + pulseHTML() + `<div id="mine">${mineHTML()}</div>` + catalogueHTML() + footHTML();
+  $("app").innerHTML = topbar() + demoHTML() + `<div id="digest">${digestHTML()}</div>` + pulseHTML() + `<div id="mine">${mineHTML()}</div>` + catalogueHTML() + footHTML();
   $("rows").innerHTML = rowsHTML(); drawCharts();
   if (S.open) openDrawer(S.open, true);
 }
