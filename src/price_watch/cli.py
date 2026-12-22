@@ -13,6 +13,7 @@ from price_watch.fetcher import Fetcher, FetchError
 from price_watch.money import current_currency
 from price_watch.parser import parse_listing
 from price_watch.sheets import open_spreadsheet, sync
+from price_watch.site_data import build_site_data, to_script
 from price_watch.storage import (
     connect,
     finish_run,
@@ -197,6 +198,28 @@ def export_results(db_path: str, out_dir: str, currency: str = "GBP") -> int:
     return 0
 
 
+def write_site_data(db_path: str, out_dir: str, currency: str = "GBP") -> int:
+    """Write data.js, the only file the dashboard needs besides index.html."""
+    if not Path(db_path).exists():  # connect() would create an empty database
+        print("no ok run yet, nothing to publish")
+        return 0
+    conn = None
+    try:
+        conn = connect(db_path)
+        data = build_site_data(conn, currency)
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "data.js").write_text(to_script(data), encoding="utf-8")
+    except (OSError, sqlite3.Error) as exc:
+        print(f"error: site data failed: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        if conn:
+            conn.close()
+    print(f"written: {out / 'data.js'} ({len(data['days'])} days, {len(data['products'])} products)")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="price-watch", description="Track catalog prices.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -219,6 +242,10 @@ def build_parser() -> argparse.ArgumentParser:
     export = commands.add_parser("export", help="write the results to Excel and CSV files")
     export.add_argument("--db", default=os.getenv("PRICEWATCH_DB_PATH", DEFAULT_DB_PATH))
     export.add_argument("--out", default="export", help="output folder (default: export)")
+
+    site = commands.add_parser("site", help="write the data file for the web dashboard")
+    site.add_argument("--db", default=os.getenv("PRICEWATCH_DB_PATH", DEFAULT_DB_PATH))
+    site.add_argument("--out", default="site", help="output folder (default: site)")
     return parser
 
 
@@ -236,6 +263,8 @@ def main(
         return 2
     if args.command == "export":
         return export_results(args.db, args.out, currency)
+    if args.command == "site":
+        return write_site_data(args.db, args.out, currency)
     if args.command == "diff":
         return show_diff(args.db, args.run, currency)
 

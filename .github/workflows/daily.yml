@@ -7,7 +7,8 @@ on:
 
 permissions:
   contents: write # to save the price history on the "data" branch
-  id-token: write # to log in to Google without a key
+  id-token: write # to log in to Google without a key and to deploy the dashboard
+  pages: write # to publish the dashboard
 
 concurrency:
   group: daily-run # two runs at once would lose history
@@ -113,7 +114,35 @@ jobs:
           commit=$(git commit-tree "$tree" ${parent[@]+"${parent[@]}"} -m "data: daily run")
           git push origin "$commit:refs/heads/data"
 
+      # The page reads only data.js (prices and stock), never emails, chat ids or tokens.
+      - name: Build the dashboard
+        run: |
+          mkdir _site
+          cp site/index.html _site/
+          uv run --no-sync price-watch site --out _site
+
+      - name: Upload the dashboard
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
       # These failures do not fail the scrape, but here they must not go unnoticed.
       - name: Fail if the sheet or the alert failed
         run: |
           if grep -qE "sheet sync failed|telegram alert failed" errors.log; then exit 1; fi
+
+  deploy:
+    name: publish the dashboard
+    needs: scrape
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write # to publish
+      id-token: write # to prove the deploy comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

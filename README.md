@@ -108,6 +108,17 @@ uv run price-watch export --db data/demo.db --out export
 
 It writes `price_watch.xlsx` (tabs **Products** and **Changes**), `products.csv` and `changes.csv` from what is already in the database. Product titles are always stored as text, never as formulas. If your Excel expects `;` as the CSV separator (common in Brazil and Europe), open the `.xlsx` file.
 
+## Dashboard
+
+```bash
+uv run price-watch site --db data/demo.db --out site   # writes site/data.js
+open site/index.html
+```
+
+[`site/index.html`](site/index.html) is a static page that reads only `data.js` (prices and stock per day). The daily workflow builds it and publishes it to GitHub Pages (Settings, Pages, Source: GitHub Actions). It is built for a small online seller who wants to know **what changed since the last visit** before looking at anything else: a digest with price drops, rises and stock changes, a watchlist, and the full history of each product. The client owns the code, the data and the page, with no monthly SaaS fee and no login.
+
+**Privacy by design (LGPD/GDPR).** The page has no cookies, no analytics, no web fonts or scripts from third parties, so visiting it sends nothing to anyone. The data file holds product titles, prices and stock, and nothing about people. Stars and the last visit are kept in the visitor's own browser (`localStorage`) and never leave it.
+
 ## Configuration
 
 | Command | Flag | Environment variable | Default |
@@ -201,6 +212,7 @@ The page layout is read in [`parser.py`](src/price_watch/parser.py), so supporti
 - [x] Daily schedule on GitHub Actions
 - [x] Telegram alerts when something changes
 - [x] Export to Excel and CSV
+- [x] Web dashboard on GitHub Pages
 - [ ] Email alerts
 
 ## License

@@ -5,9 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Price Watch painel</title>
 <meta name="claude:search" content="A dashboard for tracking competitor prices and stock in a store catalogue. It opens on what changed since the visitor's last visit, then shows a price index, daily change counts, the biggest moves and a searchable catalogue with a price history for each product. Interface in English or Portuguese, light or dark. Similar to a price tracker or a market monitor.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="data.js"></script>
 <style>
 :root{
   /* layout idea: a price-tag deck on a cool paper desk; one ultramarine brand colour, three status colours */
@@ -157,55 +155,47 @@ dialog::backdrop{background:rgba(8,14,26,.5)}
 <div class="wrap" id="app"></div>
 <dialog id="drawer" aria-label="Product"></dialog>
 <script>
-/* ---------- data: same rules as price_watch/fake_store.py, 14 days of history ---------- */
-const TODAY = 21, SPAN = 14, FIRST = TODAY - SPAN + 1;
-const ADJ = ["Amber", "Basic", "Compact", "Deluxe", "Eco", "Folding", "Grand", "Handy"];
-const ITEMS = ["Backpack", "Kettle", "Lamp", "Notebook", "Speaker", "Bottle", "Chair", "Clock"];
-const priceAt = (n, d) => {
-  const b = 999 + (n * 737) % 9000, m = (n + d) % 10;
-  return m === 0 ? Math.floor(b * 90 / 100) : m === 5 ? Math.floor(b * 115 / 100) : b;
-};
-const stockAt = (n, d) => (n + d) % 13 !== 0;
-const present = (n, d) => n >= d && n < d + 40;
-
-const products = [];
-for (let n = FIRST; n < TODAY + 40; n++) {
-  const hist = [];
-  for (let d = Math.max(FIRST, n - 39); d <= Math.min(TODAY, n); d++) hist.push({ d, p: priceAt(n, d), s: stockAt(n, d) });
-  if (present(n, TODAY)) products.push({ n, id: "p" + n, title: `${ADJ[n % 8]} ${ITEMS[Math.floor(n / 8) % 8]} #${n}`, hist });
-}
+/* ---------- data: real history written by `price-watch site` (data.js) ---------- */
+const RAW = window.PW_DATA;
+if (!RAW || !RAW.days.length) { document.getElementById("app").innerHTML = '<p style="padding:48px 20px;font:16px system-ui">No data yet. Run <code>price-watch scrape</code> and then <code>price-watch site</code>. / Ainda não há dados.</p>'; throw new Error("no data"); }
+const CURRENCY = RAW.currency, DAYNUM = RAW.days.map(d => Date.parse(d.date + "T00:00:00Z") / 864e5);
+const days = DAYNUM, FIRST = days[0], TODAY = days[days.length - 1], PAGES = RAW.days.map(d => d.pages);
+const at = {};  // product index -> { dayNumber: { p, s } }
+const products = RAW.products.map((r, n) => {
+  at[n] = {}; r.hist.forEach(([i, p, s]) => { at[n][days[i]] = { p, s: !!s }; });
+  return { n, id: r.id, title: r.title, hist: r.hist.map(([i, p, s]) => ({ d: days[i], p, s: !!s })) };
+});
 const events = [];
-for (let d = FIRST + 1; d <= TODAY; d++) {
-  for (let n = FIRST; n < TODAY + 40; n++) {
-    const now = present(n, d), before = present(n, d - 1);
-    const title = `${ADJ[n % 8]} ${ITEMS[Math.floor(n / 8) % 8]} #${n}`;
-    if (now && !before) events.push({ d, n, title, kind: "new", from: null, to: priceAt(n, d) });
-    else if (!now && before) events.push({ d, n, title, kind: "removed", from: priceAt(n, d - 1), to: null });
+for (let i = 1; i < days.length; i++) {
+  const d = days[i], q = days[i - 1], same = PAGES[i] === PAGES[i - 1];  // else "new"/"removed" would be false
+  products.forEach(({ n, title }) => {
+    const now = at[n][d], before = at[n][q];
+    if (now && !before) { if (same) events.push({ d, n, title, kind: "new", from: null, to: now.p }); }
+    else if (!now && before) { if (same) events.push({ d, n, title, kind: "removed", from: before.p, to: null }); }
     else if (now && before) {
-      const a = priceAt(n, d - 1), b = priceAt(n, d);
-      if (b < a) events.push({ d, n, title, kind: "drop", from: a, to: b });
-      if (b > a) events.push({ d, n, title, kind: "rise", from: a, to: b });
-      const sa = stockAt(n, d - 1), sb = stockAt(n, d);
-      if (sa && !sb) events.push({ d, n, title, kind: "out", from: a, to: b });
-      if (!sa && sb) events.push({ d, n, title, kind: "back", from: a, to: b });
+      if (now.p < before.p) events.push({ d, n, title, kind: "drop", from: before.p, to: now.p });
+      if (now.p > before.p) events.push({ d, n, title, kind: "rise", from: before.p, to: now.p });
+      if (before.s && !now.s) events.push({ d, n, title, kind: "out", from: before.p, to: now.p });
+      if (!before.s && now.s) events.push({ d, n, title, kind: "back", from: before.p, to: now.p });
     }
-  }
+  });
 }
-const days = Array.from({ length: SPAN }, (_, i) => FIRST + i);
-const index = {};
-index[FIRST] = 100;
-for (let d = FIRST + 1; d <= TODAY; d++) {
+const index = { [FIRST]: 100 };
+for (let i = 1; i < days.length; i++) {
   let sum = 0, c = 0;
-  for (let n = FIRST; n < TODAY + 40; n++) if (present(n, d) && present(n, d - 1)) { sum += priceAt(n, d) / priceAt(n, d - 1); c++; }
-  index[d] = index[d - 1] * (sum / c);
+  products.forEach(({ n }) => { const a = at[n][days[i - 1]], b = at[n][days[i]]; if (a && b && a.p > 0) { sum += b.p / a.p; c++; } });
+  index[days[i]] = index[days[i - 1]] * (c ? sum / c : 1);
 }
 const perDay = Object.fromEntries(days.map(d => [d, { drop: 0, rise: 0, stock: 0 }]));
 events.forEach(e => { const r = perDay[e.d]; if (e.kind === "drop") r.drop++; else if (e.kind === "rise") r.rise++; else if (e.kind === "out" || e.kind === "back") r.stock++; });
+// only products still in the latest run are listed in the catalogue
+const current = products.filter(p => at[p.n][TODAY]);
+products.length = 0; current.forEach(p => products.push(p));
 products.forEach(p => {
   const first = p.hist[0], last = p.hist[p.hist.length - 1];
   p.now = last.p; p.inStock = last.s;
-  p.pct = p.hist.length > 1 ? (last.p - first.p) / first.p : null;
-  const ev = events.filter(e => e.n === p.n && (e.kind === "drop" || e.kind === "rise" || e.kind === "out" || e.kind === "back"));
+  p.pct = p.hist.length > 1 && first.p > 0 ? (last.p - first.p) / first.p : null;
+  const ev = events.filter(e => e.n === p.n && ["drop", "rise", "out", "back"].includes(e.kind));
   p.lastChange = ev.length ? Math.max(...ev.map(e => e.d)) : null;
   p.changes = events.filter(e => e.n === p.n && (e.kind === "drop" || e.kind === "rise")).length;
 });
@@ -213,46 +203,46 @@ products.forEach(p => {
 /* ---------- i18n ---------- */
 const T = {
   en: {
-    locale: "en-GB", store: "Demo Store (fictional)", updated: "Updated {d}", alerts: "Telegram alerts on",
+    locale: "en-GB", store: "Books to Scrape (public test site)", updated: "Updated {d}", alerts: "Telegram alerts on",
     allQuiet: "All quiet since your last visit", changes: "{n} changes since your last visit",
-    lead: "Last visit: {when}. Open any product to see its full price history.", firstVisit: "first visit, showing the last 7 days",
+    lead: "Last visit: {when}. Open any product to see its full price history.", firstVisit: "first visit, showing the whole history",
     daysAgo: "{n} days ago", yesterday: "yesterday", today: "today", ago: "{n}d ago",
     drops: "Price drops", rises: "Price rises", out: "Out of stock", back: "Back in stock",
     seen: "Mark as seen", sim: "Preview a last visit of", simDays: "{n} days ago",
     latest: "Latest changes", more: "Showing the {n} most recent of {t}",
-    pulse: "Market pulse", pulseSub: "Last 14 days", index: "Price index", indexSub: "same products, {d} = 100",
+    pulse: "Market pulse", pulseSub: "{n} days collected", index: "Price index", indexSub: "same products, {d} = 100",
     perDay: "Changes per day", table: "Data table", day: "Day",
-    movers: "Biggest moves", moversSub: "last 7 days", mine: "My products", mineSub: "starred, saved on this device",
+    movers: "Biggest moves", moversSub: "last 7 days", moversEmpty: "Needs at least two days of data. Come back tomorrow.", mine: "My products", mineSub: "starred, saved on this device",
     mineEmpty: "Star a product in the catalogue to pin it here. You will see its price and trend first on every visit.",
     catalogue: "Catalogue", catSub: "{n} products tracked", search: "Search products", all: "All", watching: "Watching",
     sort: "Sort by", sChange: "Biggest change", sPrice: "Price", sName: "Name",
-    product: "Product", price: "Price", change: "Change", trend: "14 days", stock: "Stock", lastChange: "Last change",
+    product: "Product", price: "Price", change: "Change", trend: "Trend", stock: "Stock", lastChange: "Last change",
     inStock: "In stock", outStock: "Out", newP: "new", none: "No product matches this filter.",
     history: "Price history", now: "Now", low: "Lowest", high: "Highest", avg: "Average", nChanges: "Changes",
     close: "Close", star: "Star", unstar: "Remove star", copy: "Copy CSV", copied: "Copied", failed: "Copy blocked",
-    foot: "Fictional demo data, refreshed daily by GitHub Actions. Prices keep the same currency as the source site.",
+    foot: "Real daily scrapes of a public test store. No cookies, no trackers, no personal data, no third-party requests: your stars and last visit stay in this browser only.",
     k: { drop: "{t}: {a} to {b}", rise: "{t}: {a} to {b}", out: "{t} went out of stock", back: "{t} is back in stock", new: "New product: {t} at {b}", removed: "Removed from the catalogue: {t}" },
     tipDay: "{d}", tipIdx: "Index", tipDrop: "price drops", tipRise: "price rises", tipStock: "stock changes", legendStock: "Stock changes"
   },
   pt: {
-    locale: "pt-BR", store: "Loja demonstração (fictícia)", updated: "Atualizado {d}", alerts: "Alertas no Telegram ligados",
+    locale: "pt-BR", store: "Books to Scrape (site público de testes)", updated: "Atualizado {d}", alerts: "Alertas no Telegram ligados",
     allQuiet: "Tudo calmo desde a sua última visita", changes: "{n} mudanças desde a sua última visita",
-    lead: "Última visita: {when}. Abra qualquer produto para ver o histórico completo de preços.", firstVisit: "primeira visita, mostrando os últimos 7 dias",
+    lead: "Última visita: {when}. Abra qualquer produto para ver o histórico completo de preços.", firstVisit: "primeira visita, mostrando todo o histórico",
     daysAgo: "há {n} dias", yesterday: "ontem", today: "hoje", ago: "há {n}d",
     drops: "Preços em queda", rises: "Preços em alta", out: "Sem estoque", back: "Voltou ao estoque",
     seen: "Marcar como visto", sim: "Simular última visita há", simDays: "{n} dias",
     latest: "Últimas mudanças", more: "Mostrando as {n} mais recentes de {t}",
-    pulse: "Pulso do mercado", pulseSub: "Últimos 14 dias", index: "Índice de preços", indexSub: "mesmos produtos, {d} = 100",
+    pulse: "Pulso do mercado", pulseSub: "{n} dias coletados", index: "Índice de preços", indexSub: "mesmos produtos, {d} = 100",
     perDay: "Mudanças por dia", table: "Tabela de dados", day: "Dia",
-    movers: "Maiores variações", moversSub: "últimos 7 dias", mine: "Meus produtos", mineSub: "marcados com estrela, salvos neste aparelho",
+    movers: "Maiores variações", moversSub: "últimos 7 dias", moversEmpty: "Precisa de pelo menos dois dias de dados. Volte amanhã.", mine: "Meus produtos", mineSub: "marcados com estrela, salvos neste aparelho",
     mineEmpty: "Marque um produto do catálogo com a estrela para fixá-lo aqui. Você verá o preço e a tendência dele primeiro, a cada visita.",
     catalogue: "Catálogo", catSub: "{n} produtos monitorados", search: "Buscar produtos", all: "Todos", watching: "Acompanhando",
     sort: "Ordenar por", sChange: "Maior variação", sPrice: "Preço", sName: "Nome",
-    product: "Produto", price: "Preço", change: "Variação", trend: "14 dias", stock: "Estoque", lastChange: "Última mudança",
+    product: "Produto", price: "Preço", change: "Variação", trend: "Tendência", stock: "Estoque", lastChange: "Última mudança",
     inStock: "Em estoque", outStock: "Sem", newP: "novo", none: "Nenhum produto neste filtro.",
     history: "Histórico de preços", now: "Agora", low: "Menor", high: "Maior", avg: "Média", nChanges: "Mudanças",
     close: "Fechar", star: "Marcar", unstar: "Tirar a estrela", copy: "Copiar CSV", copied: "Copiado", failed: "Cópia bloqueada",
-    foot: "Dados fictícios de demonstração, atualizados todo dia pelo GitHub Actions. Os preços mantêm a moeda do site de origem.",
+    foot: "Coletas diárias reais de uma loja pública de testes. Sem cookies, sem rastreadores, sem dados pessoais, sem requisições a terceiros: suas estrelas e a última visita ficam só neste navegador.",
     k: { drop: "{t}: de {a} para {b}", rise: "{t}: de {a} para {b}", out: "{t} ficou sem estoque", back: "{t} voltou ao estoque", new: "Produto novo: {t} por {b}", removed: "Saiu do catálogo: {t}" },
     tipDay: "{d}", tipIdx: "Índice", tipDrop: "quedas de preço", tipRise: "altas de preço", tipStock: "mudanças de estoque", legendStock: "Mudanças de estoque"
   }
@@ -260,16 +250,15 @@ const T = {
 
 /* ---------- state ---------- */
 const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
-const seedWatch = () => products.filter(p => p.pct !== null).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, 3).map(p => p.id);
 const S = {
   lang: LS.get("pw_lang", (navigator.language || "en").toLowerCase().startsWith("pt") ? "pt" : "en"),
   theme: LS.get("pw_theme", null), filter: "all", q: "", sort: "change", open: null,
-  last: LS.get("pw_last", TODAY - 7), watch: new Set(LS.get("pw_watch", seedWatch()))
+  last: LS.get("pw_last", FIRST - 1), watch: new Set(LS.get("pw_watch", []))
 };
 const tr = () => T[S.lang];
 const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
-const money = c => new Intl.NumberFormat(tr().locale, { style: "currency", currency: "GBP" }).format(c / 100);
-const dlabel = d => new Date(Date.UTC(2026, 11, d)).toLocaleDateString(tr().locale, { day: "numeric", month: "short", timeZone: "UTC" });
+const money = c => new Intl.NumberFormat(tr().locale, { style: "currency", currency: CURRENCY }).format(c / 100);
+const dlabel = d => new Date(d * 864e5).toLocaleDateString(tr().locale, { day: "numeric", month: "short", timeZone: "UTC" });
 const agoText = d => { const n = TODAY - d, t = tr(); return n === 0 ? t.today : n === 1 ? t.yesterday : fill(t.daysAgo, { n }); };
 const pctText = p => p === null ? "" : (p > 0 ? "+" : p < 0 ? "−" : "") + Math.abs(p * 100).toFixed(1) + "%";
 const dcls = p => p === null || Math.abs(p) < 0.0005 ? "flat" : p < 0 ? "drop" : "rise";
@@ -355,20 +344,20 @@ function topbar() {
 
 function digestHTML() {
   const t = tr(), ev = events.filter(e => e.d > S.last), c = k => ev.filter(e => e.kind === k).length, total = ev.length;
-  const when = S.last === TODAY - 7 && !LS.get("pw_last", null) ? t.firstVisit : agoText(S.last);
+  const when = LS.get("pw_last", null) === null && S.last === FIRST - 1 ? t.firstVisit : agoText(S.last);
   const prio = { drop: 0, rise: 1, out: 2, back: 3, new: 4, removed: 5 };
   const feed = ev.slice().sort((a, b) => b.d - a.d || prio[a.kind] - prio[b.kind] || Math.abs(b.to - b.from) - Math.abs(a.to - a.from)).slice(0, 8);
   const sym = { drop: "↓", rise: "↑", out: "×", back: "↺", new: "+", removed: "−" };
   const line = e => fill(t.k[e.kind], { t: `<strong>${esc(e.title)}</strong>`, a: e.from != null ? money(e.from) : "", b: e.to != null ? money(e.to) : "" });
   return `<section class="card digest" aria-labelledby="dg"><div><h2 id="dg">${esc(total ? fill(t.changes, { n: total }) : t.allQuiet)}</h2><p class="lead">${esc(fill(t.lead, { when }))}</p></div>
   <div class="tags"><div class="tag drop"><div class="big">${c("drop")}</div><div class="lab"><span>↓</span>${t.drops}</div></div><div class="tag rise"><div class="big">${c("rise")}</div><div class="lab"><span>↑</span>${t.rises}</div></div><div class="tag out"><div class="big">${c("out")}</div><div class="lab"><span>×</span>${t.out}</div></div><div class="tag back"><div class="big">${c("back")}</div><div class="lab"><span>↺</span>${t.back}</div></div></div>
-  ${feed.length ? `<div><h3 style="font-size:16px;margin-bottom:6px">${t.latest}</h3><ul class="feed">${feed.map(e => `<li><span class="kind ${e.kind}" aria-hidden="true">${sym[e.kind]}</span><button data-open="p${e.n}" ${products.some(p => p.n === e.n) ? "" : "disabled"}>${line(e)}</button><span class="when">${dlabel(e.d)}</span></li>`).join("")}</ul>${total > feed.length ? `<p class="muted" style="font-size:13px;margin:6px 6px 0">${esc(fill(t.more, { n: feed.length, t: total }))}</p>` : ""}</div>` : ""}
+  ${feed.length ? `<div><h3 style="font-size:16px;margin-bottom:6px">${t.latest}</h3><ul class="feed">${feed.map(e => `<li><span class="kind ${e.kind}" aria-hidden="true">${sym[e.kind]}</span><button data-open="${esc(products.find(p => p.n === e.n)?.id ?? "")}" ${products.some(p => p.n === e.n) ? "" : "disabled"}>${line(e)}</button><span class="when">${dlabel(e.d)}</span></li>`).join("")}</ul>${total > feed.length ? `<p class="muted" style="font-size:13px;margin:6px 6px 0">${esc(fill(t.more, { n: feed.length, t: total }))}</p>` : ""}</div>` : ""}
   <div class="digest-foot"><div class="sim">${t.sim} ${[1, 3, 7].map(n => `<button class="chip" data-sim="${n}" aria-pressed="${TODAY - S.last === n}">${esc(fill(t.simDays, { n }))}</button>`).join("")}</div><button class="btn" data-seen>${t.seen}</button></div></section>`;
 }
 
 function pulseHTML() {
   const t = tr();
-  return `<section class="sec" aria-labelledby="pu"><div class="sec-head"><h2 id="pu">${t.pulse}</h2><p>${t.pulseSub}</p></div><div class="cols">
+  return `<section class="sec" aria-labelledby="pu"><div class="sec-head"><h2 id="pu">${t.pulse}</h2><p>${esc(fill(t.pulseSub, { n: days.length }))}</p></div><div class="cols">
   <div class="card pad c-8"><div class="chart-title"><h3>${t.index}</h3><span>${esc(fill(t.indexSub, { d: dlabel(FIRST) }))}</span></div><div class="chart" id="ch-index"></div>
   <div class="chart-title" style="margin-top:18px"><h3>${t.perDay}</h3></div><div class="chart" id="ch-bars"></div>
   <div class="legend"><span><i style="background:var(--drop)"></i>${t.drops}</span><span><i style="background:var(--rise)"></i>${t.rises}</span><span><i style="background:var(--stock)"></i>${t.legendStock}</span></div>
@@ -377,13 +366,14 @@ function pulseHTML() {
 }
 
 function moversHTML() {
-  const rows = products.map(p => { const o = p.hist.find(h => h.d === TODAY - 7); return o ? { p, pct: (p.now - o.p) / o.p } : null; }).filter(Boolean).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, 6);
-  return rows.map(({ p, pct }) => `<button class="mover" data-open="${p.id}"><span class="t">${esc(p.title)}</span><span class="delta ${dcls(pct)}">${pctText(pct)}</span><span class="num muted" style="font-size:13px">${money(p.now)}</span><span style="justify-self:end">${spark(p.hist, 80, 24)}</span></button>`).join("");
+  const rows = products.map(p => { const o = p.hist.find(h => h.d >= TODAY - 7 && h.d < TODAY); return o && o.p > 0 ? { p, pct: (p.now - o.p) / o.p } : null; }).filter(Boolean).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, 6);
+  if (!rows.length) return `<p class="muted" style="font-size:14px">${tr().moversEmpty}</p>`;
+  return rows.map(({ p, pct }) => `<button class="mover" data-open="${esc(p.id)}"><span class="t">${esc(p.title)}</span><span class="delta ${dcls(pct)}">${pctText(pct)}</span><span class="num muted" style="font-size:13px">${money(p.now)}</span><span style="justify-self:end">${spark(p.hist, 80, 24)}</span></button>`).join("");
 }
 
 function mineHTML() {
   const t = tr(), list = products.filter(p => S.watch.has(p.id));
-  return `<section class="sec" aria-labelledby="mi"><div class="sec-head"><h2 id="mi">${t.mine}</h2><p>${t.mineSub}</p></div>${list.length ? `<div class="mine">${list.map(p => `<button class="item" data-open="${p.id}"><span style="font-weight:600">${esc(p.title)}</span><span style="display:flex;justify-content:space-between;align-items:baseline"><span class="num" style="font-size:20px;font-weight:500">${money(p.now)}</span><span class="delta ${dcls(p.pct)}">${pctText(p.pct)}</span></span>${spark(p.hist, 170, 30)}</button>`).join("")}</div>` : `<div class="empty">${t.mineEmpty}</div>`}</section>`;
+  return `<section class="sec" aria-labelledby="mi"><div class="sec-head"><h2 id="mi">${t.mine}</h2><p>${t.mineSub}</p></div>${list.length ? `<div class="mine">${list.map(p => `<button class="item" data-open="${esc(p.id)}"><span style="font-weight:600">${esc(p.title)}</span><span style="display:flex;justify-content:space-between;align-items:baseline"><span class="num" style="font-size:20px;font-weight:500">${money(p.now)}</span><span class="delta ${dcls(p.pct)}">${pctText(p.pct)}</span></span>${spark(p.hist, 170, 30)}</button>`).join("")}</div>` : `<div class="empty">${t.mineEmpty}</div>`}</section>`;
 }
 
 function catalogueHTML() {
@@ -401,8 +391,8 @@ function rowsHTML() {
   let list = products.filter(p => (!q || p.title.toLowerCase().includes(q)) && (S.filter === "all" || (S.filter === "watch" ? S.watch.has(p.id) : S.filter === "out" ? !p.inStock : S.filter === "drop" ? p.pct !== null && p.pct < 0 : p.pct !== null && p.pct > 0)));
   list.sort((a, b) => S.sort === "price" ? b.now - a.now : S.sort === "name" ? a.title.localeCompare(b.title) : Math.abs(b.pct || 0) - Math.abs(a.pct || 0));
   if (!list.length) return `<tr><td colspan="7" class="muted" style="text-align:center;padding:28px">${t.none}</td></tr>`;
-  return list.map(p => `<tr><td><button class="star" data-star="${p.id}" aria-pressed="${S.watch.has(p.id)}" aria-label="${S.watch.has(p.id) ? t.unstar : t.star}: ${esc(p.title)}">${S.watch.has(p.id) ? "★" : "☆"}</button></td>
-  <td><button class="prod" data-open="${p.id}">${esc(p.title)}</button></td><td class="r num">${money(p.now)}</td>
+  return list.map(p => `<tr><td><button class="star" data-star="${esc(p.id)}" aria-pressed="${S.watch.has(p.id)}" aria-label="${S.watch.has(p.id) ? t.unstar : t.star}: ${esc(p.title)}">${S.watch.has(p.id) ? "★" : "☆"}</button></td>
+  <td><button class="prod" data-open="${esc(p.id)}">${esc(p.title)}</button></td><td class="r num">${money(p.now)}</td>
   <td class="r"><span class="delta ${dcls(p.pct)}">${p.pct === null ? t.newP : pctText(p.pct)}</span></td><td>${spark(p.hist)}</td>
   <td><span class="badge ${p.inStock ? "in" : "out"}">${p.inStock ? t.inStock : t.outStock}</span></td><td class="muted" style="font-size:13px">${p.lastChange ? (TODAY - p.lastChange === 0 ? t.today : fill(t.ago, { n: TODAY - p.lastChange })) : "·"}</td></tr>`).join("");
 }
@@ -412,7 +402,7 @@ function footHTML() { const t = tr(); return `<footer class="foot"><span>${esc(t
 function drawerHTML(p) {
   const t = tr(), ps = p.hist.map(h => h.p), avg = ps.reduce((a, b) => a + b, 0) / ps.length;
   const evs = events.filter(e => e.n === p.n).sort((a, b) => b.d - a.d).slice(0, 8), sym = { drop: "↓", rise: "↑", out: "×", back: "↺", new: "+", removed: "−" };
-  return `<div class="dr"><div class="dr-head"><div><span class="badge ${p.inStock ? "in" : "out"}">${p.inStock ? t.inStock : t.outStock}</span><h2 style="margin-top:8px">${esc(p.title)}</h2></div><div style="display:flex;gap:8px"><button class="chip" data-star="${p.id}" aria-pressed="${S.watch.has(p.id)}">${S.watch.has(p.id) ? "★ " + t.unstar : "☆ " + t.star}</button><button class="chip" data-close>${t.close}</button></div></div>
+  return `<div class="dr"><div class="dr-head"><div><span class="badge ${p.inStock ? "in" : "out"}">${p.inStock ? t.inStock : t.outStock}</span><h2 style="margin-top:8px">${esc(p.title)}</h2></div><div style="display:flex;gap:8px"><button class="chip" data-star="${esc(p.id)}" aria-pressed="${S.watch.has(p.id)}">${S.watch.has(p.id) ? "★ " + t.unstar : "☆ " + t.star}</button><button class="chip" data-close>${t.close}</button></div></div>
   <div class="stats"><div class="stat"><span>${t.now}</span><b>${money(p.now)}</b></div><div class="stat"><span>${t.low}</span><b style="color:var(--drop)">${money(Math.min(...ps))}</b></div><div class="stat"><span>${t.high}</span><b style="color:var(--rise)">${money(Math.max(...ps))}</b></div><div class="stat"><span>${t.avg}</span><b>${money(Math.round(avg))}</b></div><div class="stat"><span>${t.nChanges}</span><b>${p.changes}</b></div></div>
   <div><div class="chart-title"><h3>${t.history}</h3><span>${dlabel(p.hist[0].d)} – ${dlabel(TODAY)}</span></div><div class="chart" id="ch-prod"></div></div>
   <ul class="feed">${evs.map(e => `<li><span class="kind ${e.kind}" aria-hidden="true">${sym[e.kind]}</span><span>${fill(t.k[e.kind], { t: esc(e.title), a: e.from != null ? money(e.from) : "", b: e.to != null ? money(e.to) : "" })}</span><span class="when">${dlabel(e.d)}</span></li>`).join("")}</ul></div>`;
@@ -452,7 +442,8 @@ document.addEventListener("click", ev => {
   if ((el = q("[data-lang]"))) { S.lang = el.dataset.lang; LS.set("pw_lang", S.lang); render(); return; }
   if (q("[data-theme-toggle]")) { const dark = (S.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark"; S.theme = dark ? "light" : "dark"; document.documentElement.dataset.theme = S.theme; LS.set("pw_theme", S.theme); drawCharts(); return; }
   if ((el = q("[data-csv]"))) {
-    const csv = ["title,price_gbp,in_stock", ...products.map(p => `"${p.title}",${(p.now / 100).toFixed(2)},${p.inStock}`)].join("\n"), t = tr();
+    const cell = v => `"${(/^[=+\-@\t\r]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"`;
+    const csv = [`title,price_${CURRENCY.toLowerCase()},in_stock`, ...products.map(p => `${cell(p.title)},${(p.now / 100).toFixed(2)},${p.inStock}`)].join("\n"), t = tr();
     const done = m => { el.textContent = m; setTimeout(() => el.textContent = tr().copy, 1600); };
     try { navigator.clipboard.writeText(csv).then(() => done(t.copied), () => done(t.failed)); } catch (e) { done(t.failed); }
   }

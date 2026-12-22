@@ -17,8 +17,10 @@ data/
 # Exported reports
 export/
 
-# Generated demo store
+# Generated demo store and dashboard build
 demo_site/
+_site/
+site/data.js
 
 # Temporary login file created by google-github-actions/auth
 gha-creds-*.json
