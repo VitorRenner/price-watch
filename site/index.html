@@ -147,9 +147,9 @@ dialog::backdrop{background:rgba(8,14,26,.5)}
 .dr{padding:20px;display:grid;gap:16px}
 .dr-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 .dr h2{font-size:26px;font-weight:800;line-height:1.1}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px}
-.stat{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.stat b{display:block;font:500 17px var(--mono);margin-top:2px}
+.stats{display:flex;flex-wrap:wrap;gap:10px}
+.stat{flex:1 0 auto;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font:500 14px var(--mono);margin-top:2px}
 .stat span{font-size:12px;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -294,15 +294,16 @@ function lineChart(el, pts, o) {
   const X = i => pl + (w - pl - pr) * (pts.length === 1 ? .5 : i / (pts.length - 1)), Y = v => pt + (h - pt - pb) * (1 - (v - lo) / (hi - lo));
   let g = "";
   for (let k = 0; k < 4; k++) { const v = lo + (hi - lo) * k / 3, y = Y(v); g += `<line x1="${pl}" x2="${w - pr}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text x="${pl - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono, monospace">${o.fmtY(v)}</text>`; }
-  const every = Math.ceil(pts.length / 5);
-  pts.forEach((p, i) => { if (i % every === 0 || i === pts.length - 1) g += `<text x="${X(i)}" y="${h - 6}" text-anchor="${i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle"}" font-size="11" fill="var(--muted)">${dlabel(p.d)}</text>`; });
+  // a date needs about 98px, so a narrow chart shows fewer of them
+  const every = Math.ceil(pts.length / Math.max(1, Math.min(5, Math.floor((w - pl - pr) / 98))));
+  pts.forEach((p, i) => { if (i === pts.length - 1 || (i % every === 0 && X(pts.length - 1) - X(i) > 98)) g += `<text x="${X(i)}" y="${h - 6}" text-anchor="${i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle"}" font-size="11" fill="var(--muted)">${dlabel(p.d)}</text>`; });
   let d = `M${X(0)} ${Y(vs[0])}`;
   vs.forEach((v, i) => { if (i) d += o.step ? `H${X(i)}V${Y(v)}` : `L${X(i)} ${Y(v)}`; });
   const area = `${d}L${X(vs.length - 1)} ${h - pb}L${X(0)} ${h - pb}Z`, last = vs.length - 1;
   let ext = "";
   if (o.extremes && vs.length > 2) {
     const iMin = vs.indexOf(Math.min(...vs)), iMax = vs.indexOf(Math.max(...vs));
-    [[iMin, "var(--drop)", 16], [iMax, "var(--rise)", -9]].forEach(([i, c, dy]) => { if (iMin !== iMax) ext += `<circle cx="${X(i)}" cy="${Y(vs[i])}" r="4" fill="${c}" stroke="var(--surface)" stroke-width="2"/><text x="${X(i)}" y="${Y(vs[i]) + dy}" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)" font-family="IBM Plex Mono, monospace">${o.fmtY(vs[i])}</text>`; });
+    [[iMin, "var(--drop)", 16], [iMax, "var(--rise)", -9]].forEach(([i, c, dy]) => { const half = o.fmtY(vs[i]).length * 3.5, tx = Math.max(pl + half, Math.min(w - pr - half, X(i))); if (iMin !== iMax) ext += `<circle cx="${X(i)}" cy="${Y(vs[i])}" r="4" fill="${c}" stroke="var(--surface)" stroke-width="2"/><text x="${tx}" y="${Y(vs[i]) + dy}" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)" font-family="IBM Plex Mono, monospace">${o.fmtY(vs[i])}</text>`; });
   }
   el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(o.label)}">${g}<path d="${area}" fill="var(--brand)" opacity=".10"/><path d="${d}" fill="none" stroke="var(--brand)" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>${ext}<line class="cx" y1="${pt}" y2="${h - pb}" stroke="var(--muted)" stroke-dasharray="3 3" opacity="0"/><circle class="cd" r="5" fill="var(--brand)" stroke="var(--surface)" stroke-width="2" opacity="0"/><circle cx="${X(last)}" cy="${Y(vs[last])}" r="5" fill="var(--brand)" stroke="var(--surface)" stroke-width="2"/><rect class="hit" x="${pl}" y="0" width="${w - pl - pr}" height="${h - pb}" fill="transparent"/></svg>`;
   const svg = el.querySelector("svg"), cx = svg.querySelector(".cx"), cd = svg.querySelector(".cd"), tip = tipFor(el);
@@ -429,7 +430,7 @@ function drawCharts() {
   if (a) lineChart(a, days.map(d => ({ d, v: index[d] })), { h: 190, fmtY: v => v.toFixed(1), label: t.index, tip: p => `${dlabel(p.d)}<br>${t.tipIdx} <b>${p.v.toFixed(1)}</b>` });
   if (b) barChart(b);
   const c = $("ch-prod");
-  if (c && S.open) { const p = products.find(x => x.id === S.open); lineChart(c, p.hist.map(h => ({ d: h.d, v: h.p })), { h: 220, step: true, extremes: true, fmtY: v => money(Math.round(v)), label: t.history, tip: x => `${dlabel(x.d)}<br><b>${money(x.v)}</b>` }); }
+  if (c && S.open) { const p = products.find(x => x.id === S.open); lineChart(c, p.hist.map(h => ({ d: h.d, v: h.p })), { h: 220, pl: 88, step: true, extremes: true, fmtY: v => money(Math.round(v)), label: t.history, tip: x => `${dlabel(x.d)}<br><b>${money(x.v)}</b>` }); }
 }
 function render() {
   document.documentElement.lang = S.lang === "pt" ? "pt-BR" : "en";
