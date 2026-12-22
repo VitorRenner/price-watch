@@ -15,7 +15,7 @@ class TelegramError(Exception):
 
 def build_message(changes: list[Change], currency: str = "GBP") -> str:
     """One line per change, cut with a "... and N more" line if it does not fit."""
-    header = f"Price Watch: {len(changes)} change(s)"
+    header = f"PriceFarol: {len(changes)} change(s)"
     lines = [
         f"{c.kind}: {c.title} {format_price(c.old_price_cents, currency)} -> "
         f"{format_price(c.new_price_cents, currency)}"

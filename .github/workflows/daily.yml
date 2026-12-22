@@ -19,7 +19,7 @@ defaults:
 
 env:
   PORT: "8000"
-  PRICEWATCH_DB_PATH: data/supplier.db
+  PRICEWATCH_DB_PATH: data/grocery.db
   PRICEWATCH_CURRENCY: USD
 
 jobs:
@@ -57,8 +57,8 @@ jobs:
           git ls-remote --exit-code --heads origin data > /dev/null || found=$?
           if [ "$found" -eq 0 ]; then
             git fetch --depth=1 origin data
-            if git cat-file -e FETCH_HEAD:supplier.db 2> /dev/null; then
-              git show FETCH_HEAD:supplier.db > "$PRICEWATCH_DB_PATH"
+            if git cat-file -e FETCH_HEAD:grocery.db 2> /dev/null; then
+              git show FETCH_HEAD:grocery.db > "$PRICEWATCH_DB_PATH"
             fi
           elif [ "$found" -ne 2 ]; then
             exit "$found"
@@ -113,7 +113,7 @@ jobs:
         run: |
           # The "data" branch holds only the database, apart from the code history.
           blob=$(git hash-object -w "$PRICEWATCH_DB_PATH")
-          tree=$(printf '100644 blob %s\tsupplier.db\n' "$blob" | git mktree)
+          tree=$(printf '100644 blob %s\tgrocery.db\n' "$blob" | git mktree)
           parent=()
           if git ls-remote --exit-code --heads origin data > /dev/null; then
             git fetch --depth=1 origin data
@@ -126,7 +126,9 @@ jobs:
       - name: Build the dashboard
         run: |
           mkdir _site
-          cp site/index.html _site/
+          # A new address per run: browsers never pair the new page with a cached, older data.js.
+          sed "s/src=\"data\.js\"/src=\"data.js?v=$GITHUB_RUN_ID\"/" site/index.html > _site/index.html
+          grep -q "data.js?v=$GITHUB_RUN_ID" _site/index.html
           uv run --no-sync price-watch site --out _site
 
       - name: Upload the dashboard

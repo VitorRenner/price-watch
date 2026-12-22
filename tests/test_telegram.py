@@ -21,14 +21,14 @@ def client_that_answers(status: int, body: dict, seen: list | None = None) -> ht
 def test_message_has_the_total_and_one_line_per_change():
     message = build_message([PRICE_UP])
 
-    assert message.splitlines() == ["Price Watch: 1 change(s)", "price_up: Amber Kettle £10.00 -> £11.50"]
+    assert message.splitlines() == ["PriceFarol: 1 change(s)", "price_up: Amber Kettle £10.00 -> £11.50"]
 
 
 def test_long_message_is_cut_to_the_telegram_limit():
     message = build_message([PRICE_UP] * 500)
 
     assert len(message) <= MAX_LENGTH
-    assert message.startswith("Price Watch: 500 change(s)")
+    assert message.startswith("PriceFarol: 500 change(s)")
     shown = message.count("price_up:")
     assert message.endswith(f"... and {500 - shown} more")
 

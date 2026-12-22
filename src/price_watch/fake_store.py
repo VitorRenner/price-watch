@@ -1,4 +1,4 @@
-"""Generate a fictional wholesale supplier whose prices and stock change from one day to the next.
+"""Generate a fictional grocery wholesaler whose prices and stock change from one day to the next.
 
 The demo sandbox never changes, so this is what lets "diff" and the sheet show real results.
 The same day always produces the same pages.
@@ -22,26 +22,26 @@ PRODUCT_URL = "https://store.example/product-{number}/index.html"
 
 # (product, [(variant, base price in dollars)]). Generic names: no real brand is quoted.
 LINES = [
-    ("Corrugated Boxes", [("25 pack", 29), ("50 pack", 52), ("100 pack", 96), ("250 pack", 219)]),
-    ("Packing Tape", [("6 rolls", 24), ("12 rolls", 39), ("36 rolls", 99), ("72 rolls", 179)]),
-    ("Stretch Wrap", [("1 roll", 26), ("4 rolls", 79), ("8 rolls", 149), ("16 rolls", 279)]),
-    ("Nitrile Gloves", [("S case", 74), ("M case", 76), ("L case", 78), ("XL case", 82)]),
-    ("Wood Screws", [("1 lb", 24), ("5 lb", 39), ("10 lb", 69), ("25 lb", 149)]),
-    ("Hex Bolts", [("50 pack", 28), ("100 pack", 49), ("250 pack", 109), ("500 pack", 199)]),
-    ("LED Tube Lights", [("4 pack", 34), ("10 pack", 75), ("25 pack", 169), ("50 pack", 319)]),
-    ("Copper Wire", [("50 ft", 38), ("100 ft", 69), ("250 ft", 159), ("500 ft", 299)]),
-    ("PVC Pipe", [("5 pack", 32), ("10 pack", 59), ("25 pack", 139), ("50 pack", 259)]),
-    ("Safety Glasses", [("12 pack", 29), ("24 pack", 54), ("48 pack", 99), ("144 pack", 269)]),
-    ("Hand Soap", [("1 gal", 24), ("4 gal", 72), ("5 gal", 86), ("15 gal", 229)]),
-    ("Paper Towels", [("6 rolls", 28), ("12 rolls", 49), ("24 rolls", 89), ("48 rolls", 165)]),
-    ("Trash Bags", [("100 count", 27), ("250 count", 52), ("500 count", 94), ("1000 count", 175)]),
-    ("Pallet Labels", [("500 count", 25), ("1000 count", 42), ("2500 count", 89), ("5000 count", 159)]),
-    ("Storage Bins", [("Small", 34), ("Medium", 48), ("Large", 69), ("Extra Large", 98)]),
-    ("Cable Ties", [("100 pack", 24), ("500 pack", 45), ("1000 pack", 79), ("5000 pack", 289)]),
-    ("Degreaser", [("1 gal", 26), ("4 gal", 88), ("5 gal", 105), ("55 gal", 749)]),
-    ("Work Gloves", [("6 pairs", 27), ("12 pairs", 48), ("36 pairs", 129), ("72 pairs", 239)]),
-    ("Steel Shelving", [("3 tier", 79), ("4 tier", 109), ("5 tier", 149), ("6 tier", 199)]),
-    ("Hand Trucks", [("Folding", 59), ("Standard", 89), ("Heavy Duty", 159), ("Convertible", 229)]),
+    ("Long Grain Rice", [("25 lb", 26), ("50 lb", 42), ("100 lb", 79), ("200 lb", 149)]),
+    ("Pinto Beans", [("20 lb", 27), ("50 lb", 52), ("100 lb", 96), ("200 lb", 185)]),
+    ("All-Purpose Flour", [("50 lb", 28), ("100 lb", 52), ("200 lb", 98), ("500 lb", 235)]),
+    ("Granulated Sugar", [("25 lb", 28), ("50 lb", 46), ("100 lb", 88), ("200 lb", 169)]),
+    ("Vegetable Oil", [("6 x 48 oz", 34), ("4 x 1 gal", 48), ("6 x 1 gal", 69), ("12 x 1 gal", 132)]),
+    ("Spaghetti", [("12 x 1 lb", 24), ("20 x 1 lb", 34), ("40 x 1 lb", 65), ("80 x 1 lb", 124)]),
+    ("Ground Coffee", [("6 x 12 oz", 42), ("12 x 12 oz", 79), ("6 x 30 oz", 92), ("24 x 12 oz", 149)]),
+    ("Tomato Sauce", [("24 x 15 oz", 27), ("48 x 8 oz", 32), ("6 x 105 oz", 36), ("48 x 15 oz", 52)]),
+    ("Canned Corn", [("24 x 15 oz", 26), ("6 x 106 oz", 38), ("48 x 15 oz", 50), ("96 x 15 oz", 97)]),
+    ("Canned Tuna", [("24 x 5 oz", 31), ("48 x 5 oz", 58), ("6 x 66 oz", 79), ("96 x 5 oz", 112)]),
+    ("Shelf-Stable Milk", [("12 x 32 oz", 28), ("24 x 32 oz", 54), ("48 x 32 oz", 105), ("96 x 32 oz", 206)]),
+    ("Orange Juice", [("24 x 10 oz", 27), ("8 x 64 oz", 34), ("48 x 10 oz", 52), ("16 x 64 oz", 66)]),
+    ("Potato Chips", [("50 x 1 oz", 28), ("24 x 5 oz", 46), ("104 x 1 oz", 55), ("48 x 5 oz", 89)]),
+    ("Corn Flakes", [("8 x 12 oz", 25), ("12 x 12 oz", 36), ("12 x 18 oz", 48), ("24 x 12 oz", 69)]),
+    ("Table Salt", [("24 x 26 oz", 24), ("4 x 25 lb", 38), ("48 x 26 oz", 46), ("8 x 25 lb", 74)]),
+    ("Dish Soap", [("12 x 19 oz", 29), ("4 x 1 gal", 44), ("24 x 19 oz", 56), ("8 x 1 gal", 85)]),
+    ("Laundry Detergent", [("6 x 50 oz", 39), ("4 x 100 oz", 48), ("12 x 50 oz", 75), ("8 x 100 oz", 93)]),
+    ("Bleach", [("6 x 1 gal", 26), ("12 x 1 gal", 49), ("24 x 1 gal", 94), ("48 x 1 gal", 182)]),
+    ("Toilet Paper", [("48 rolls", 34), ("80 rolls", 52), ("96 rolls", 64), ("192 rolls", 122)]),
+    ("Paper Towels", [("12 rolls", 26), ("24 rolls", 48), ("30 rolls", 57), ("60 rolls", 109)]),
 ]
 # Variant by variant, so neighbours in the catalogue are different products.
 CATALOG = [(f"{name} {v[i][0]}", v[i][1]) for i in range(4) for name, v in LINES]
