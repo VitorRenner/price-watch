@@ -1,4 +1,4 @@
-"""Generate a fictional pet shop whose prices and stock change from one day to the next.
+"""Generate a fictional wholesale supplier whose prices and stock change from one day to the next.
 
 The demo sandbox never changes, so this is what lets "diff" and the sheet show real results.
 The same day always produces the same pages.
@@ -20,30 +20,30 @@ PER_PAGE = 20
 # Absolute and fictional, so the sheet never shows links to the local server.
 PRODUCT_URL = "https://store.example/product-{number}/index.html"
 
-# (product, [(variant, base price in reais)]). Generic names: no real brand is quoted.
+# (product, [(variant, base price in dollars)]). Generic names: no real brand is quoted.
 LINES = [
-    ("Ração Cães Adultos", [("3 kg", 64), ("10 kg", 159), ("15 kg", 219), ("20 kg", 269)]),
-    ("Coleira Ajustável", [("P", 29), ("M", 34), ("G", 39), ("GG", 45)]),
-    ("Areia Higiênica", [("4 kg", 29), ("8 kg", 49), ("12 kg", 69), ("20 kg", 105)]),
-    ("Cama Pet Redonda", [("P", 79), ("M", 109), ("G", 149), ("GG", 199)]),
-    ("Ração Gatos Castrados", [("1 kg", 39), ("3 kg", 94), ("7,5 kg", 189), ("10 kg", 239)]),
-    ("Arranhador", [("Compacto", 49), ("Torre", 129), ("Duplo", 189), ("Com Rede", 259)]),
-    ("Tapete Higiênico", [("7 un", 24), ("30 un", 59), ("60 un", 99), ("90 un", 139)]),
-    ("Caixa de Transporte", [("N1", 89), ("N2", 119), ("N3", 169), ("N4", 249)]),
-    ("Ração Filhotes", [("1 kg", 34), ("3 kg", 79), ("10 kg", 179), ("15 kg", 239)]),
-    ("Peitoral Antipuxão", [("P", 49), ("M", 59), ("G", 69), ("GG", 79)]),
-    ("Fonte de Água", [("1,5 L", 99), ("2 L", 129), ("2,5 L", 159), ("3 L", 189)]),
-    ("Shampoo Neutro", [("300 ml", 24), ("500 ml", 32), ("1 L", 49), ("5 L", 119)]),
-    ("Comedouro Inox", [("350 ml", 24), ("700 ml", 32), ("1,5 L", 45), ("Duplo", 79)]),
-    ("Petisco Natural", [("100 g", 24), ("250 g", 39), ("500 g", 69), ("1 kg", 119)]),
-    ("Guia Retrátil", [("3 m", 39), ("5 m", 59), ("8 m", 89), ("10 m", 109)]),
-    ("Casinha Plástica", [("N1", 99), ("N2", 149), ("N3", 219), ("N4", 319)]),
-    ("Brinquedo Mordedor", [("Osso", 24), ("Bola", 29), ("Corda", 34), ("Pneu", 44)]),
-    ("Aquário de Vidro", [("10 L", 79), ("20 L", 119), ("40 L", 199), ("60 L", 289)]),
-    ("Escova Removedora", [("P", 29), ("M", 37), ("G", 45), ("Elétrica", 129)]),
-    ("Portão de Segurança", [("70 cm", 119), ("80 cm", 139), ("100 cm", 179), ("120 cm", 219)]),
+    ("Corrugated Boxes", [("25 pack", 29), ("50 pack", 52), ("100 pack", 96), ("250 pack", 219)]),
+    ("Packing Tape", [("6 rolls", 24), ("12 rolls", 39), ("36 rolls", 99), ("72 rolls", 179)]),
+    ("Stretch Wrap", [("1 roll", 26), ("4 rolls", 79), ("8 rolls", 149), ("16 rolls", 279)]),
+    ("Nitrile Gloves", [("S case", 74), ("M case", 76), ("L case", 78), ("XL case", 82)]),
+    ("Wood Screws", [("1 lb", 24), ("5 lb", 39), ("10 lb", 69), ("25 lb", 149)]),
+    ("Hex Bolts", [("50 pack", 28), ("100 pack", 49), ("250 pack", 109), ("500 pack", 199)]),
+    ("LED Tube Lights", [("4 pack", 34), ("10 pack", 75), ("25 pack", 169), ("50 pack", 319)]),
+    ("Copper Wire", [("50 ft", 38), ("100 ft", 69), ("250 ft", 159), ("500 ft", 299)]),
+    ("PVC Pipe", [("5 pack", 32), ("10 pack", 59), ("25 pack", 139), ("50 pack", 259)]),
+    ("Safety Glasses", [("12 pack", 29), ("24 pack", 54), ("48 pack", 99), ("144 pack", 269)]),
+    ("Hand Soap", [("1 gal", 24), ("4 gal", 72), ("5 gal", 86), ("15 gal", 229)]),
+    ("Paper Towels", [("6 rolls", 28), ("12 rolls", 49), ("24 rolls", 89), ("48 rolls", 165)]),
+    ("Trash Bags", [("100 count", 27), ("250 count", 52), ("500 count", 94), ("1000 count", 175)]),
+    ("Pallet Labels", [("500 count", 25), ("1000 count", 42), ("2500 count", 89), ("5000 count", 159)]),
+    ("Storage Bins", [("Small", 34), ("Medium", 48), ("Large", 69), ("Extra Large", 98)]),
+    ("Cable Ties", [("100 pack", 24), ("500 pack", 45), ("1000 pack", 79), ("5000 pack", 289)]),
+    ("Degreaser", [("1 gal", 26), ("4 gal", 88), ("5 gal", 105), ("55 gal", 749)]),
+    ("Work Gloves", [("6 pairs", 27), ("12 pairs", 48), ("36 pairs", 129), ("72 pairs", 239)]),
+    ("Steel Shelving", [("3 tier", 79), ("4 tier", 109), ("5 tier", 149), ("6 tier", 199)]),
+    ("Hand Trucks", [("Folding", 59), ("Standard", 89), ("Heavy Duty", 159), ("Convertible", 229)]),
 ]
-# Variant by variant, so neighbours in the store are different products.
+# Variant by variant, so neighbours in the catalogue are different products.
 CATALOG = [(f"{name} {v[i][0]}", v[i][1]) for i in range(4) for name, v in LINES]
 
 
@@ -57,18 +57,18 @@ def price_cents(number: int, day: int) -> int:
     revision = (number * 11 + (phase + 10) // 20 * 17) % 11 - 4  # -4% to +6%
     discount = 6 + (number * 13 + phase // 20 * 5) % 14 if phase % 20 < 5 else 0  # 6% to 19%
     base = CATALOG[number % len(CATALOG)][1]
-    return base * (100 + revision) * (100 - discount) // 10_000 * 100 + 90  # ends in ,90
+    return base * (100 + revision) * (100 - discount) // 10_000 * 100 + 90  # ends in .90
 
 
 def card(number: int, day: int) -> str:
     title = CATALOG[number % len(CATALOG)][0]
-    reais, cents = divmod(price_cents(number, day), 100)
+    dollars, cents = divmod(price_cents(number, day), 100)
     stock = "Out of stock" if (number * 3 + day) % 20 < 2 else "In stock"
     url = PRODUCT_URL.format(number=number % len(CATALOG))
     return (
         '<article class="product_pod">'
         f'<h3><a href="{url}" title="{title}">{title}</a></h3>'
-        f'<p class="price_color">R$ {reais},{cents:02d}</p>'
+        f'<p class="price_color">${dollars}.{cents:02d}</p>'
         f'<p class="availability">{stock}</p>'
         "</article>"
     )
@@ -84,8 +84,8 @@ def render_pages(day: int) -> dict[str, str]:
         if page < len(chunks):
             cards += f'\n<ul><li class="next"><a href="page-{page + 1}.html">next</a></li></ul>'
         pages[f"page-{page}.html"] = (
-            '<!DOCTYPE html>\n<html lang="pt-BR"><head><meta charset="utf-8">'
-            f"<title>Demo Store</title></head>\n<body>\n<h1>Demo Store (fictional)</h1>\n"
+            '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
+            f"<title>Demo Supplier</title></head>\n<body>\n<h1>Demo Supplier (fictional)</h1>\n"
             f"{cards}\n</body></html>\n"
         )
     return pages
