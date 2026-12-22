@@ -1,23 +1,23 @@
-# Price Watch
+# PriceFarol
 
 [![CI](https://github.com/VitorRenner/price-watch/actions/workflows/ci.yml/badge.svg)](https://github.com/VitorRenner/price-watch/actions/workflows/ci.yml)
 [![Daily run](https://github.com/VitorRenner/price-watch/actions/workflows/daily.yml/badge.svg)](https://github.com/VitorRenner/price-watch/actions/workflows/daily.yml)
 
-> Your suppliers change prices and run out of stock without telling you. Price Watch checks their catalog on a schedule, keeps the full history and tells you only what changed, before you reorder.
+> Your suppliers change prices and run out of stock without telling you. PriceFarol checks their catalog on a schedule, keeps the full history and tells you only what changed, before you reorder.
 >
-> Built for wholesalers, distributors and stock managers. The dashboard is branded **PriceFarol**.
+> Built for grocery stores, supermarkets, wholesalers and their buyers. The repository and the command keep the original name, `price-watch`.
 
 **Live demo:** [the dashboard](https://vitorrenner.github.io/price-watch/) and [the Google Sheet](https://docs.google.com/spreadsheets/d/1g8dwKqtV18va46RnCz4kPYEle1jIW-OI5LUBV5UJPBw/edit) updated every day by GitHub Actions (read-only). The supplier, products and prices are fictional.
 
 A small, production-style web scraping pipeline in Python: it downloads a product catalog politely, stores every run in SQLite, compares it with the previous one, publishes the results to Google Sheets and sends the changes to Telegram.
 
 ```
-new            Stretch Wrap 8 rolls  - -> US$153.90
-removed        Stretch Wrap 1 roll  US$24.90 -> -
-price_up       LED Tube Lights 10 pack  US$69.90 -> US$75.90
-price_down     Paper Towels 12 rolls  US$49.90 -> US$43.90
-back_in_stock  Pallet Labels 1000 count  US$40.90 -> US$40.90
-out_of_stock   Hand Trucks Standard  US$86.90 -> US$86.90
+new            All-Purpose Flour 200 lb  - -> US$100.90
+removed        All-Purpose Flour 50 lb  US$26.90 -> -
+price_up       Ground Coffee 12 x 12 oz  US$73.90 -> US$79.90
+price_down     Orange Juice 8 x 64 oz  US$34.90 -> US$30.90
+back_in_stock  Corn Flakes 12 x 12 oz  US$34.90 -> US$34.90
+out_of_stock   Paper Towels 24 rolls  US$46.90 -> US$46.90
 ...
 run #30 vs run #29: 12 change(s)
 ```
@@ -36,7 +36,7 @@ run #30 vs run #29: 12 change(s)
 
 Requires [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
 
-Real catalogs change slowly and scraping practice sites never change, so the project ships with a **fictional wholesale supplier** (prices in dollars) whose prices and stock are different every day.
+Real catalogs change slowly and scraping practice sites never change, so the project ships with a **fictional grocery wholesaler** (prices in dollars) whose prices and stock are different every day.
 
 ```bash
 export PRICEWATCH_CURRENCY=USD
@@ -118,7 +118,7 @@ uv run price-watch site --db data/demo.db --out site   # writes site/data.js
 open site/index.html
 ```
 
-[`site/index.html`](site/index.html) is a static page that reads only `data.js` (prices and stock per day). The daily workflow builds it and publishes it to GitHub Pages (Settings, Pages, Source: GitHub Actions). It is built for whoever buys and restocks in a wholesale or distribution business and wants to know **what changed since the last visit** before looking at anything else: a digest with price drops, rises and stock changes, a watchlist, and the full history of each product. The notice and contact button at the top belong to the demo: set `CONTACT` to `""` in `site/index.html` to hide them. The client owns the code, the data and the page, with no monthly SaaS fee and no login.
+[`site/index.html`](site/index.html) is a static page that reads only `data.js` (prices and stock per day). The daily workflow builds it and publishes it to GitHub Pages (Settings, Pages, Source: GitHub Actions). It is built for whoever buys and restocks for a grocery store, supermarket or wholesaler and wants to know **what changed since the last visit** before looking at anything else: a digest with price drops, rises and stock changes, a watchlist, and the full history of each product. The notice and contact button at the top belong to the demo: set `CONTACT` to `""` in `site/index.html` to hide them. The client owns the code, the data and the page, with no monthly SaaS fee and no login.
 
 **Privacy by design (LGPD/GDPR).** The page has no cookies, no analytics, no web fonts or scripts from third parties, so visiting it sends nothing to anyone. The data file holds product titles, prices and stock, and nothing about people. Stars and the last visit are kept in the visitor's own browser (`localStorage`) and never leave it.
 

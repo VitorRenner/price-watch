@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PriceFarol: supplier price and stock monitor</title>
-<meta name="claude:search" content="A dashboard for wholesalers, distributors and stock managers to track a supplier's prices and stock. It opens on what changed since the visitor's last visit, then shows a price index, daily change counts, the biggest moves and a searchable catalogue with a price history for each product. Interface in English or Portuguese, light or dark. Similar to a price tracker or a market monitor.">
+<meta name="claude:search" content="A dashboard for grocery stores, supermarkets and wholesalers to track a supplier's prices and stock. It opens on what changed since the visitor's last visit, then shows a price index, daily change counts, the biggest moves and a searchable catalogue with a price history for each product. Interface in English or Portuguese, light or dark. Similar to a price tracker or a market monitor.">
 <script src="data.js"></script>
 <style>
 :root{
@@ -210,12 +210,12 @@ const FIRST_VISIT = Math.max(FIRST - 1, TODAY - 7);  // a newcomer sees one week
 /* ---------- i18n ---------- */
 const T = {
   en: {
-    locale: "en-GB", store: "Demo wholesale supplier (fictional)", updated: "Updated {d}", alerts: "Telegram alerts on",
+    locale: "en-GB", store: "Demo grocery wholesaler (fictional)", updated: "Updated {d}", alerts: "Telegram alerts on",
     allQuiet: "All quiet since your last visit", changes: "{n} changes since your last visit",
     lead: "Last visit: {when}. Open any product to see its full price history.", firstVisit: "first visit, showing the last {n} days",
     daysAgo: "{n} days ago", yesterday: "yesterday", today: "today", ago: "{n}d ago",
     drops: "Price drops", rises: "Price rises", out: "Out of stock", back: "Back in stock",
-    seen: "Mark as seen", sim: "Preview a last visit of", simDays: "{n} days ago",
+    seen: "Mark as seen", sim: "Preview a last visit of", simDays: "{n} days ago", simDay: "1 day ago",
     latest: "Latest changes", more: "Showing the {n} most recent of {t}",
     pulse: "Supplier price trends", pulseSub: "{n} days collected", index: "Price index", indexSub: "same products, {d} = 100",
     perDay: "Changes per day", table: "Data table", day: "Day",
@@ -233,12 +233,12 @@ const T = {
     tipDay: "{d}", tipIdx: "Index", tipDrop: "price drops", tipRise: "price rises", tipStock: "stock changes", legendStock: "Stock changes"
   },
   pt: {
-    locale: "pt-BR", store: "Fornecedor atacadista de demonstração (fictício)", updated: "Atualizado {d}", alerts: "Alertas no Telegram ligados",
+    locale: "pt-BR", store: "Atacadista de alimentos de demonstração (fictício)", updated: "Atualizado {d}", alerts: "Alertas no Telegram ligados",
     allQuiet: "Tudo calmo desde a sua última visita", changes: "{n} mudanças desde a sua última visita",
     lead: "Última visita: {when}. Abra qualquer produto para ver o histórico completo de preços.", firstVisit: "primeira visita, mostrando os últimos {n} dias",
     daysAgo: "há {n} dias", yesterday: "ontem", today: "hoje", ago: "há {n}d",
     drops: "Preços em queda", rises: "Preços em alta", out: "Sem estoque", back: "Voltou ao estoque",
-    seen: "Marcar como visto", sim: "Simular última visita há", simDays: "{n} dias",
+    seen: "Marcar como visto", sim: "Simular última visita há", simDays: "{n} dias", simDay: "1 dia",
     latest: "Últimas mudanças", more: "Mostrando as {n} mais recentes de {t}",
     pulse: "Tendência de preços do fornecedor", pulseSub: "{n} dias coletados", index: "Índice de preços", indexSub: "mesmos produtos, {d} = 100",
     perDay: "Mudanças por dia", table: "Tabela de dados", day: "Dia",
@@ -368,7 +368,7 @@ function digestHTML() {
   return `<section class="card digest" aria-labelledby="dg"><div><h2 id="dg">${esc(total ? fill(t.changes, { n: total }) : t.allQuiet)}</h2><p class="lead">${esc(fill(t.lead, { when }))}</p></div>
   <div class="tags"><div class="tag drop"><div class="big">${c("drop")}</div><div class="lab"><span>↓</span>${t.drops}</div></div><div class="tag rise"><div class="big">${c("rise")}</div><div class="lab"><span>↑</span>${t.rises}</div></div><div class="tag out"><div class="big">${c("out")}</div><div class="lab"><span>×</span>${t.out}</div></div><div class="tag back"><div class="big">${c("back")}</div><div class="lab"><span>↺</span>${t.back}</div></div></div>
   ${feed.length ? `<div><h3 style="font-size:16px;margin-bottom:6px">${t.latest}</h3><ul class="feed">${feed.map(e => `<li><span class="kind ${e.kind}" aria-hidden="true">${sym[e.kind]}</span><button data-open="${esc(products.find(p => p.n === e.n)?.id ?? "")}" ${products.some(p => p.n === e.n) ? "" : "disabled"}>${line(e)}</button><span class="when">${dlabel(e.d)}</span></li>`).join("")}</ul>${total > feed.length ? `<p class="muted" style="font-size:13px;margin:6px 6px 0">${esc(fill(t.more, { n: feed.length, t: total }))}</p>` : ""}</div>` : ""}
-  <div class="digest-foot"><div class="sim">${t.sim} ${[1, 3, 7].map(n => `<button class="chip" data-sim="${n}" aria-pressed="${TODAY - S.last === n}">${esc(fill(t.simDays, { n }))}</button>`).join("")}</div><button class="btn" data-seen>${t.seen}</button></div></section>`;
+  <div class="digest-foot"><div class="sim">${t.sim} ${[1, 3, 7].map(n => `<button class="chip" data-sim="${n}" aria-pressed="${TODAY - S.last === n}">${esc(n === 1 ? t.simDay : fill(t.simDays, { n }))}</button>`).join("")}</div><button class="btn" data-seen>${t.seen}</button></div></section>`;
 }
 
 function pulseHTML() {
