@@ -156,3 +156,30 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # The same page at https://pricefarol.pages.dev. A job of its own, so a failure here
+  # never blocks GitHub Pages and the Cloudflare token stays away from the other steps.
+  deploy-cloudflare:
+    name: publish the dashboard on Cloudflare
+    needs: scrape
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Download the dashboard
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: github-pages
+
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::warning::Cloudflare secrets are not set, pricefarol.pages.dev was not updated"
+            exit 0
+          fi
+          mkdir site
+          tar -xf artifact.tar -C site
+          npx --yes wrangler@4.177.0 pages deploy site --project-name=pricefarol --branch=master
